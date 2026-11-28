@@ -122,10 +122,11 @@ void main() {
       // Action Button
       expect(find.text('Activate Account'), findsOneWidget);
 
-      // Bottom Navigation & Footer
+      // Bottom Navigation
       expect(find.text('Already have an active account?'), findsOneWidget);
       expect(find.textContaining(RegExp(r'Sign in to Dashboard', caseSensitive: false)), findsOneWidget);
-      expect(find.textContaining('Need assistance? Contact the Help Desk (Ext. 4420)'), findsOneWidget);
+      // Footer deferred while Help Desk banner is commented out (see BL-005).
+      // expect(find.textContaining('Need assistance? Contact the Help Desk (Ext. 4420)'), findsOneWidget);
     });
 
     testWidgets('populates initial token if passed in constructor', (tester) async {

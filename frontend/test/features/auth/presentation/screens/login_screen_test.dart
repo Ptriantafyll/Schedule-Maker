@@ -105,8 +105,8 @@ void main() {
       expect(find.text('New staff member?'), findsOneWidget);
       expect(find.textContaining('Complete Onboarding Registration'), findsOneWidget);
 
-      // Footer
-      expect(find.textContaining('Need assistance? Contact the Help Desk (Ext. 4420)'), findsOneWidget);
+      // Footer deferred while Help Desk banner is commented out (see BL-005).
+      // expect(find.textContaining('Need assistance? Contact the Help Desk (Ext. 4420)'), findsOneWidget);
     });
 
     testWidgets('validates required fields and email syntax on submission', (tester) async {
@@ -243,7 +243,8 @@ void main() {
 
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(find.text('Password Reset'), findsOneWidget);
-      expect(find.textContaining('Help Desk'), findsOneWidget);
+      // Help Desk copy replaced with "coming soon" while reset flow is deferred (see BL-001 / BL-005).
+      // expect(find.textContaining('Help Desk'), findsOneWidget);
     });
   });
 }
