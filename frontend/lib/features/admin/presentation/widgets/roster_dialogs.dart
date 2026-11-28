@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:frontend/features/admin/domain/models/staff_invitation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/features/admin/domain/models/roster_doctor.dart';
 import 'package:frontend/features/admin/domain/models/roster_position.dart';
@@ -444,7 +446,10 @@ Future<DoctorFormResult?> showRosterDoctorDialog(
                   child: Text('No Team'),
                 ),
                 for (final team in teams)
-                  DropdownMenuItem<String?>(value: team.id, child: Text(team.name)),
+                  DropdownMenuItem<String?>(
+                    value: team.id,
+                    child: Text(team.name),
+                  ),
               ],
               onChanged: (value) => setState(() => selectedTeamId = value),
             ),
@@ -591,28 +596,28 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                             crossAxisSpacing: 6,
                             mainAxisExtent: 38,
                           ),
-                    itemBuilder: (context, index) {
-                      final day = index + 1;
-                      final iso = DateFormat(
-                        'yyyy-MM-dd',
-                      ).format(DateTime(month.year, month.month, day));
-                      final isSelected = selected.contains(iso);
+                      itemBuilder: (context, index) {
+                        final day = index + 1;
+                        final iso = DateFormat(
+                          'yyyy-MM-dd',
+                        ).format(DateTime(month.year, month.month, day));
+                        final isSelected = selected.contains(iso);
 
-                      return _SelectableTile(
-                        label: '$day',
-                        selected: isSelected,
-                        onTap: () {
-                          setDialogState(() {
-                            if (isSelected) {
-                              selected.remove(iso);
-                            } else {
-                              selected.add(iso);
-                            }
-                          });
-                        },
-                      );
-                    },
-                  ),
+                        return _SelectableTile(
+                          label: '$day',
+                          selected: isSelected,
+                          onTap: () {
+                            setDialogState(() {
+                              if (isSelected) {
+                                selected.remove(iso);
+                              } else {
+                                selected.add(iso);
+                              }
+                            });
+                          },
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -630,9 +635,7 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                         Navigator.of(dialogContext).pop(sorted);
                       },
                 child: Text(
-                  selected.isEmpty
-                      ? 'Add Dates'
-                      : 'Add (${selected.length})',
+                  selected.isEmpty ? 'Add Dates' : 'Add (${selected.length})',
                 ),
               ),
             ],
@@ -794,7 +797,9 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                         ListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-                          title: Text('${pa.date} · ${_shiftLabel(pa.shiftId)}'),
+                          title: Text(
+                            '${pa.date} · ${_shiftLabel(pa.shiftId)}',
+                          ),
                           trailing: IconButton(
                             tooltip: 'Remove pre-assignment ${pa.date}',
                             icon: const Icon(Icons.delete_outline, size: 20),
@@ -814,6 +819,220 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+Future<int?> showBulkInviteDialog(BuildContext context) {
+  final formKey = GlobalKey<FormState>();
+  final controller = TextEditingController(text: '5');
+
+  return showDialog<int>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Bulk Staff Invite'),
+      content: Form(
+        key: formKey,
+        child: TextFormField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Number of Doctors (1–100)',
+            border: OutlineInputBorder(),
+          ),
+          validator: (v) {
+            final parsed = int.tryParse((v ?? '').trim());
+            if (parsed == null || parsed < 1 || parsed > 100) {
+              return 'Enter a number between 1 and 100';
+            }
+            return null;
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (formKey.currentState!.validate()) {
+              Navigator.of(
+                dialogContext,
+              ).pop(int.parse(controller.text.trim()));
+            }
+          },
+          child: const Text('Generate'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> showGeneratedTokenDialog(
+  BuildContext context, {
+  required CreatedStaffInvitation invitation,
+  String? doctorName,
+}) {
+  Future<void> copyToken() async {
+    await Clipboard.setData(ClipboardData(text: invitation.rawToken));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Invitation token copied.')));
+  }
+
+  final usageLabel = invitation.maxUses == 1
+      ? 'Single-use invitation${doctorName != null ? ' for $doctorName' : ''}'
+      : 'Bulk invitation · ${invitation.maxUses} uses';
+
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      final scheme = Theme.of(dialogContext).colorScheme;
+      return AlertDialog(
+        title: const Text('Staff Invitation Created'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                usageLabel,
+                style: Theme.of(dialogContext).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 12),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: copyToken,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
+                  child: SelectableText(
+                    invitation.rawToken,
+                    style: const TextStyle(fontFamily: 'monospace'),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Save or copy this token now — it is shown only once.',
+                style: Theme.of(
+                  dialogContext,
+                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton.icon(
+            onPressed: copyToken,
+            icon: const Icon(Icons.copy_outlined, size: 18),
+            label: const Text('Copy Token'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+Future<String?> showLinkDoctorUserDialog(
+  BuildContext context, {
+  required RosterDoctor doctor,
+  required List<RosterDoctor> allDoctors,
+}) {
+  return showDialog<String>(
+    context: context,
+    builder: (_) =>
+        _LinkDoctorUserDialog(doctor: doctor, allDoctors: allDoctors),
+  );
+}
+
+class _LinkDoctorUserDialog extends ConsumerStatefulWidget {
+  const _LinkDoctorUserDialog({
+    required this.doctor,
+    required this.allDoctors,
+  });
+
+  final RosterDoctor doctor;
+  final List<RosterDoctor> allDoctors;
+
+  @override
+  ConsumerState<_LinkDoctorUserDialog> createState() =>
+      _LinkDoctorUserDialogState();
+}
+
+class _LinkDoctorUserDialogState extends ConsumerState<_LinkDoctorUserDialog> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref
+          .read(rosterManagementControllerProvider.notifier)
+          .loadDepartmentDoctorUsers();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(rosterManagementControllerProvider);
+    final doctorNames = {for (final d in widget.allDoctors) d.id: d.name};
+
+    return AlertDialog(
+      title: Text('Link User — ${widget.doctor.name}'),
+      content: SizedBox(
+        width: 400,
+        child: state.isLoadingDoctorUsers
+            ? const SizedBox(
+                height: 120,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            : state.departmentDoctorUsers.isEmpty
+            ? const Text('No registered doctor accounts found.')
+            : ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: state.departmentDoctorUsers.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final user = state.departmentDoctorUsers[index];
+                    final currentCardName = doctorNames[user.doctorId];
+                    return ListTile(
+                      leading: const CircleAvatar(
+                        child: Icon(Icons.person_outline),
+                      ),
+                      title: Text(user.fullName),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(user.email),
+                          if (currentCardName != null)
+                            Text('Currently on: $currentCardName'),
+                        ],
+                      ),
+                      onTap: () => Navigator.of(context).pop(user.id),
+                    );
+                  },
+                ),
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
         ),
       ],
     );

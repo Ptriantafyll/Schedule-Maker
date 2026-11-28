@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/network/api_exception.dart';
 import 'package:frontend/features/admin/data/repositories/roster_repository.dart';
+import 'package:frontend/features/admin/domain/models/department_doctor_user.dart';
 import 'package:frontend/features/admin/domain/models/doctor_pre_assignment.dart';
 import 'package:frontend/features/admin/domain/models/doctor_unavailability.dart';
 import 'package:frontend/features/admin/domain/models/roster_doctor.dart';
 import 'package:frontend/features/admin/domain/models/roster_position.dart';
 import 'package:frontend/features/admin/domain/models/roster_shift.dart';
 import 'package:frontend/features/admin/domain/models/roster_team.dart';
+import 'package:frontend/features/admin/domain/models/staff_invitation.dart';
 import 'package:frontend/features/admin/presentation/screens/roster_management_screen.dart';
 import 'package:frontend/features/admin/presentation/widgets/admin_hero_card.dart';
+import 'package:frontend/features/auth/domain/models/user_role.dart';
 
 import '../controllers/roster_management_controller_test.dart';
 
@@ -507,4 +511,200 @@ void main() {
 
     expect(fakeRepo.positionsToReturn.single.dutyDays, [0]);
   });
+
+  testWidgets(
+    'renders doctor account status badges and active bulk invite chip',
+    (tester) async {
+      final futureExpiry = DateTime.now().toUtc().add(const Duration(days: 7));
+      fakeRepo
+        ..doctorsToReturn = const [
+          RosterDoctor(
+            id: 'doc-1',
+            name: 'Dr. Panos',
+            departmentId: 'dept-1',
+            teamId: 'team-1',
+            positionIds: ['pos-1'],
+            linkedUserId: 'usr-1',
+            linkedUserEmail: 'panos@hospital.org',
+          ),
+          RosterDoctor(
+            id: 'doc-2',
+            name: 'Dr. Elena',
+            departmentId: 'dept-1',
+            positionIds: [],
+          ),
+          RosterDoctor(
+            id: 'doc-3',
+            name: 'Dr. Nikos',
+            departmentId: 'dept-1',
+            positionIds: [],
+          ),
+        ]
+        ..invitationsToReturn = [
+          StaffInvitation(
+            id: 'inv-doc-2',
+            role: UserRole.doctor,
+            departmentId: 'dept-1',
+            doctorId: 'doc-2',
+            expiresAt: futureExpiry,
+          ),
+          StaffInvitation(
+            id: 'inv-bulk-1',
+            role: UserRole.doctor,
+            departmentId: 'dept-1',
+            doctorId: null,
+            expiresAt: futureExpiry,
+            maxUses: 5,
+            usedCount: 2,
+          ),
+        ];
+
+      await tester.pumpWidget(buildScreen());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Active Account'), findsOneWidget);
+      expect(find.text('panos@hospital.org'), findsOneWidget);
+      expect(find.text('Invite Pending'), findsOneWidget);
+      expect(find.text('No Account'), findsOneWidget);
+      expect(find.text('Bulk Invite: 2/5 used'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'creates 1-to-1 doctor invite, copies token, and revokes pending invite',
+    (tester) async {
+      String? copiedClipboardText;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedClipboardText = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      fakeRepo.doctorsToReturn = const [
+        RosterDoctor(
+          id: 'doc-1',
+          name: 'Dr. Panos',
+          departmentId: 'dept-1',
+          positionIds: ['pos-1'],
+        ),
+      ];
+
+      await tester.pumpWidget(buildScreen());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(TextButton, 'Invite'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Staff Invitation Created'), findsOneWidget);
+      expect(find.text('raw-token-inv-11'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Copy Token'));
+      await tester.pumpAndSettle();
+      expect(copiedClipboardText, 'raw-token-inv-11');
+      expect(find.text('Invitation token copied.'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Close'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Invite Pending'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Revoke'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Invite Pending'), findsNothing);
+      expect(find.text('No Account'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'bulk invite validates max_uses, displays token dialog, and revokes via chip',
+    (tester) async {
+      await tester.pumpWidget(buildScreen());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Bulk Invite'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bulk Staff Invite'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, '0');
+      await tester.tap(find.widgetWithText(FilledButton, 'Generate'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a number between 1 and 100'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextFormField).first, '4');
+      await tester.tap(find.widgetWithText(FilledButton, 'Generate'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Staff Invitation Created'), findsOneWidget);
+      expect(find.text('raw-token-inv-11'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Close'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bulk Invite: 0/4 used'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Revoke bulk invitation'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bulk Invite: 0/4 used'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'links registered doctor user to unlinked card via Link User dialog',
+    (tester) async {
+      fakeRepo
+        ..doctorsToReturn = const [
+          RosterDoctor(
+            id: 'doc-1',
+            name: 'Dr. Panos',
+            departmentId: 'dept-1',
+            positionIds: ['pos-1'],
+          ),
+          RosterDoctor(
+            id: 'doc-dup',
+            name: 'Panos Auto',
+            departmentId: 'dept-1',
+            positionIds: [],
+            linkedUserId: 'usr-1',
+            linkedUserEmail: 'panos@hospital.org',
+          ),
+        ]
+        ..doctorUsersToReturn = const [
+          DepartmentDoctorUser(
+            id: 'usr-1',
+            fullName: 'Panos Auto',
+            email: 'panos@hospital.org',
+            doctorId: 'doc-dup',
+          ),
+        ];
+
+      await tester.pumpWidget(buildScreen());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(TextButton, 'Link User').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Link User — Dr. Panos'), findsOneWidget);
+      expect(find.text('panos@hospital.org'), findsWidgets);
+
+      await tester.tap(find.widgetWithText(ListTile, 'Panos Auto'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Panos Auto'), findsNothing);
+      expect(find.text('Active Account'), findsOneWidget);
+      expect(find.text('panos@hospital.org'), findsOneWidget);
+    },
+  );
 }

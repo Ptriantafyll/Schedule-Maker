@@ -5,6 +5,7 @@ import 'package:frontend/features/admin/domain/models/roster_doctor.dart';
 import 'package:frontend/features/admin/domain/models/roster_position.dart';
 import 'package:frontend/features/admin/domain/models/roster_shift.dart';
 import 'package:frontend/features/admin/domain/models/roster_team.dart';
+import 'package:frontend/features/admin/domain/models/staff_invitation.dart';
 import 'package:frontend/features/admin/presentation/state/roster_management_state.dart';
 
 export 'package:frontend/features/admin/presentation/state/roster_management_state.dart';
@@ -40,12 +41,14 @@ class RosterManagementController extends Notifier<RosterManagementState> {
         repo.fetchPositions(),
         repo.fetchShifts(),
         repo.fetchDoctors(),
+        repo.fetchInvitations(),
       ]);
       state = state.copyWith(
         teams: results[0] as List<RosterTeam>,
         positions: results[1] as List<RosterPosition>,
         shifts: results[2] as List<RosterShift>,
         doctors: results[3] as List<RosterDoctor>,
+        invitations: results[4] as List<StaffInvitation>,
       );
     } catch (e) {
       state = state.copyWith(errorMessage: _extractErrorMessage(e));
@@ -61,15 +64,13 @@ class RosterManagementController extends Notifier<RosterManagementState> {
     state = state.copyWith(teams: [...state.teams, created]);
   });
 
-  Future<bool> updateTeam({
-    required String teamId,
-    required String name,
-  }) => _mutate((repo) async {
-    final updated = await repo.updateTeam(teamId: teamId, name: name);
-    state = state.copyWith(
-      teams: [for (final t in state.teams) t.id == teamId ? updated : t],
-    );
-  });
+  Future<bool> updateTeam({required String teamId, required String name}) =>
+      _mutate((repo) async {
+        final updated = await repo.updateTeam(teamId: teamId, name: name);
+        state = state.copyWith(
+          teams: [for (final t in state.teams) t.id == teamId ? updated : t],
+        );
+      });
 
   Future<bool> deleteTeam({required String teamId}) => _mutate((repo) async {
     await repo.deleteTeam(teamId: teamId);
@@ -77,15 +78,7 @@ class RosterManagementController extends Notifier<RosterManagementState> {
       teams: state.teams.where((t) => t.id != teamId).toList(),
       doctors: [
         for (final doc in state.doctors)
-          doc.teamId == teamId
-              ? RosterDoctor(
-                  id: doc.id,
-                  name: doc.name,
-                  departmentId: doc.departmentId,
-                  teamId: null,
-                  positionIds: doc.positionIds,
-                )
-              : doc,
+          doc.teamId == teamId ? doc.copyWith(clearTeam: true) : doc,
       ],
     );
   });
@@ -117,35 +110,32 @@ class RosterManagementController extends Notifier<RosterManagementState> {
     );
   });
 
-  Future<bool> deletePosition({required String positionId}) =>
-      _mutate((repo) async {
-        await repo.deletePosition(positionId: positionId);
-        final removedShiftIds = state.shifts
-            .where((s) => s.positionId == positionId)
-            .map((s) => s.id)
-            .toSet();
-        state = state.copyWith(
-          positions: state.positions.where((p) => p.id != positionId).toList(),
-          shifts: state.shifts.where((s) => s.positionId != positionId).toList(),
-          selectedDoctorPreAssignments: state.selectedDoctorPreAssignments
-              .where((pa) => !removedShiftIds.contains(pa.shiftId))
-              .toList(),
-          doctors: [
-            for (final doc in state.doctors)
-              doc.positionIds.contains(positionId)
-                  ? RosterDoctor(
-                      id: doc.id,
-                      name: doc.name,
-                      departmentId: doc.departmentId,
-                      teamId: doc.teamId,
-                      positionIds: doc.positionIds
-                          .where((id) => id != positionId)
-                          .toList(),
-                    )
-                  : doc,
-          ],
-        );
-      });
+  Future<bool> deletePosition({required String positionId}) => _mutate((
+    repo,
+  ) async {
+    await repo.deletePosition(positionId: positionId);
+    final removedShiftIds = state.shifts
+        .where((s) => s.positionId == positionId)
+        .map((s) => s.id)
+        .toSet();
+    state = state.copyWith(
+      positions: state.positions.where((p) => p.id != positionId).toList(),
+      shifts: state.shifts.where((s) => s.positionId != positionId).toList(),
+      selectedDoctorPreAssignments: state.selectedDoctorPreAssignments
+          .where((pa) => !removedShiftIds.contains(pa.shiftId))
+          .toList(),
+      doctors: [
+        for (final doc in state.doctors)
+          doc.positionIds.contains(positionId)
+              ? doc.copyWith(
+                  positionIds: doc.positionIds
+                      .where((id) => id != positionId)
+                      .toList(),
+                )
+              : doc,
+      ],
+    );
+  });
 
   // ── Shifts ──
 
@@ -209,14 +199,12 @@ class RosterManagementController extends Notifier<RosterManagementState> {
         assigned.add(posId);
       }
     } finally {
-      final hydrated = RosterDoctor(
-        id: created.id,
-        name: created.name,
-        departmentId: created.departmentId,
-        teamId: created.teamId,
-        positionIds: assigned,
+      state = state.copyWith(
+        doctors: [
+          ...state.doctors,
+          created.copyWith(positionIds: assigned),
+        ],
       );
-      state = state.copyWith(doctors: [...state.doctors, hydrated]);
     }
   });
 
@@ -259,28 +247,24 @@ class RosterManagementController extends Notifier<RosterManagementState> {
         syncedPositions.remove(posId);
       }
     } finally {
-      final hydrated = RosterDoctor(
-        id: latest.id,
-        name: latest.name,
-        departmentId: latest.departmentId,
-        teamId: latest.teamId,
-        positionIds: syncedPositions.toList(),
-      );
       state = state.copyWith(
         doctors: [
           for (final d in state.doctors)
-            d.id == existingDoctor.id ? hydrated : d,
+            d.id == existingDoctor.id
+                ? latest.copyWith(positionIds: syncedPositions.toList())
+                : d,
         ],
       );
     }
   });
 
-  Future<bool> deleteDoctor({required String doctorId}) => _mutate((repo) async {
-    await repo.deleteDoctor(doctorId: doctorId);
-    state = state.copyWith(
-      doctors: state.doctors.where((d) => d.id != doctorId).toList(),
-    );
-  });
+  Future<bool> deleteDoctor({required String doctorId}) =>
+      _mutate((repo) async {
+        await repo.deleteDoctor(doctorId: doctorId);
+        state = state.copyWith(
+          doctors: state.doctors.where((d) => d.id != doctorId).toList(),
+        );
+      });
 
   // ── Doctor Unavailabilities & Pre-Assignments ──
 
@@ -387,6 +371,71 @@ class RosterManagementController extends Notifier<RosterManagementState> {
       selectedDoctorPreAssignments: state.selectedDoctorPreAssignments
           .where((pa) => pa.id != preAssignmentId)
           .toList(),
+    );
+  });
+
+  Future<CreatedStaffInvitation?> createStaffInvitation({
+    String role = 'doctor',
+    String? doctorId,
+    int maxUses = 1,
+  }) async {
+    state = state.copyWith(isSaving: true, clearError: true);
+    try {
+      final repo = ref.read(rosterRepositoryProvider);
+      final created = await repo.createStaffInvitation(
+        role: role,
+        doctorId: doctorId,
+        maxUses: maxUses,
+      );
+      final invitations = await repo.fetchInvitations();
+      state = state.copyWith(invitations: invitations);
+      return created;
+    } catch (e) {
+      state = state.copyWith(errorMessage: _extractErrorMessage(e));
+      return null;
+    } finally {
+      state = state.copyWith(isSaving: false);
+    }
+  }
+
+  Future<bool> revokeInvitation({required String invitationId}) =>
+      _mutate((repo) async {
+        final revoked = await repo.revokeInvitation(invitationId: invitationId);
+
+        state = state.copyWith(
+          invitations: [
+            for (final inv in state.invitations)
+              inv.id == invitationId ? revoked : inv,
+          ],
+        );
+      });
+
+  Future<void> loadDepartmentDoctorUsers() async {
+    state = state.copyWith(isLoadingDoctorUsers: true, clearError: true);
+    try {
+      final users = await ref
+          .read(rosterRepositoryProvider)
+          .fetchDepartmentDoctorUsers();
+      state = state.copyWith(departmentDoctorUsers: users);
+    } catch (e) {
+      state = state.copyWith(errorMessage: _extractErrorMessage(e));
+    } finally {
+      state = state.copyWith(isLoadingDoctorUsers: false);
+    }
+  }
+
+  Future<bool> linkDoctorToUser({
+    required String doctorId,
+    required String userId,
+  }) => _mutate((repo) async {
+    await repo.linkDoctorToUser(doctorId: doctorId, userId: userId);
+    final results = await Future.wait([
+      repo.fetchDoctors(),
+      repo.fetchInvitations(),
+    ]);
+    state = state.copyWith(
+      doctors: results[0] as List<RosterDoctor>,
+      invitations: results[1] as List<StaffInvitation>,
     );
   });
 }

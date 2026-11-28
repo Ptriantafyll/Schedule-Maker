@@ -11,6 +11,8 @@ import 'package:frontend/features/admin/presentation/widgets/excel_upload_dialog
 import 'package:frontend/features/admin/presentation/widgets/roster_reconciliation_dialog.dart';
 import 'package:frontend/features/admin/presentation/widgets/generation_mode_dialog.dart';
 import 'package:frontend/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:frontend/features/dashboard/presentation/controllers/dashboard_controller.dart';
+import 'package:frontend/features/dashboard/presentation/widgets/dashboard_view.dart';
 import 'package:frontend/shared/widgets/bottom_nav_bar.dart';
 import 'package:frontend/shared/widgets/profile_drawer.dart';
 
@@ -39,8 +41,20 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   @override
   void initState() {
     super.initState();
+    final user = ref.read(currentUserProvider);
+    _currentIndex = (user?.role.isAdmin ?? false) ? 3 : 0;
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _initializeDashboard();
+      if (!mounted) return;
+      final currentUser = ref.read(currentUserProvider);
+      if (currentUser?.role.isAdmin ?? false) {
+        _initializeDashboard();
+      }
+      if (currentUser != null &&
+          currentUser.role.requiresDepartment &&
+          currentUser.departmentId != null) {
+        ref.read(dashboardControllerProvider.notifier).loadDashboard();
+      }
     });
   }
 
@@ -261,6 +275,10 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       }
     });
 
+    final currentUser = ref.watch(currentUserProvider);
+    final isAdmin = currentUser?.role.isAdmin ?? false;
+    final effectiveIndex = !isAdmin && _currentIndex == 3 ? 0 : _currentIndex;
+
     final genState = ref.watch(scheduleGenerationControllerProvider);
 
     final availableMonths = <String>{
@@ -271,7 +289,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('MedShift Admin'),
+        title: Text(isAdmin ? 'MedShift Admin' : 'MedShift'),
         leading: Builder(
           builder: (scaffoldContext) => IconButton(
             icon: const CircleAvatar(
@@ -289,59 +307,73 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         ],
       ),
       drawer: const ProfileDrawer(),
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: AdminHeroCard(
-                targetMonth: genState.selectedMonth,
-                isPublished: genState.isPublished,
-                availableMonths: availableMonths,
-                onMonthSelected: (month) {
-                  final user = ref.read(currentUserProvider);
-                  ref
-                      .read(scheduleGenerationControllerProvider.notifier)
-                      .selectMonth(month, departmentId: user?.departmentId);
-                },
-                onGeneratePressed: _handleGeneratePressed,
-                onManageRosterPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const RosterManagementScreen(),
-                    ),
-                  );
-                },
-                isGenerating: genState.isSolving,
-                isLoading: genState.isLoadingDashboard,
-              ),
-            ),
-            // const SizedBox(height: 10),
-            // Padding(
-            //   padding: const EdgeInsets.symmetric(horizontal: 20),
-            //   child: AdminMetricCards(isLoading: genState.isLoadingDashboard),
-            // ),
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: DraftPreviewCanvas(
-                isGenerated: genState.isGenerated,
-                draft: genState.draft,
-                isExporting: genState.isExporting,
-                onExportPressed: _handleExportPressed,
-                isPublishing: genState.isPublishing,
-                onPublishPressed: _handlePublishPressed,
-                isLoading: genState.isLoadingDashboard,
-              ),
-            ),
-          ],
+      body: switch (effectiveIndex) {
+        0 => DashboardView(
+          onViewFullSchedule: () => setState(() => _currentIndex = 1),
         ),
-      ),
+        1 => const Center(child: Text('Full schedule view coming soon.')),
+        2 => const Center(child: Text('Shift requests coming soon.')),
+        _ => _buildAdminBody(genState, availableMonths),
+      },
       bottomNavigationBar: BottomNavBar(
-        currentIndex: _currentIndex,
-        showAdminTab: true,
+        currentIndex: effectiveIndex,
+        showAdminTab: isAdmin,
         onTabSelected: (index) => setState(() => _currentIndex = index),
+      ),
+    );
+  }
+
+  Widget _buildAdminBody(
+    ScheduleGenerationState genState,
+    List<String> availableMonths,
+  ) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: AdminHeroCard(
+              targetMonth: genState.selectedMonth,
+              isPublished: genState.isPublished,
+              availableMonths: availableMonths,
+              onMonthSelected: (month) {
+                final user = ref.read(currentUserProvider);
+                ref
+                    .read(scheduleGenerationControllerProvider.notifier)
+                    .selectMonth(month, departmentId: user?.departmentId);
+              },
+              onGeneratePressed: _handleGeneratePressed,
+              onManageRosterPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const RosterManagementScreen(),
+                  ),
+                );
+              },
+              isGenerating: genState.isSolving,
+              isLoading: genState.isLoadingDashboard,
+            ),
+          ),
+          // const SizedBox(height: 10),
+          // Padding(
+          //   padding: const EdgeInsets.symmetric(horizontal: 20),
+          //   child: AdminMetricCards(isLoading: genState.isLoadingDashboard),
+          // ),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: DraftPreviewCanvas(
+              isGenerated: genState.isGenerated,
+              draft: genState.draft,
+              isExporting: genState.isExporting,
+              onExportPressed: _handleExportPressed,
+              isPublishing: genState.isPublishing,
+              onPublishPressed: _handlePublishPressed,
+              isLoading: genState.isLoadingDashboard,
+            ),
+          ),
+        ],
       ),
     );
   }

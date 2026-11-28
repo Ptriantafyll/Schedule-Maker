@@ -202,12 +202,15 @@ class FakeRosterRepository implements RosterRepository {
     capturedDoctorName = name;
     capturedDoctorTeamId = teamId;
     capturedClearTeam = clearTeam;
+    final existing = doctorsToReturn.where((d) => d.id == doctorId).firstOrNull;
     return RosterDoctor(
       id: doctorId,
-      name: name ?? 'Dr. Existing',
-      departmentId: 'dept-1',
-      teamId: clearTeam ? null : teamId,
-      positionIds: const [],
+      name: name ?? existing?.name ?? 'Dr. Existing',
+      departmentId: existing?.departmentId ?? 'dept-1',
+      teamId: clearTeam ? null : (teamId ?? existing?.teamId),
+      positionIds: existing?.positionIds ?? const [],
+      linkedUserId: existing?.linkedUserId,
+      linkedUserEmail: existing?.linkedUserEmail,
     );
   }
 
@@ -395,6 +398,9 @@ class FakeRosterRepository implements RosterRepository {
         ? '$userId@hospital.org'
         : doctorUsersToReturn[userIndex].email;
     final target = doctorsToReturn[docIndex];
+    final previousDoctorId = userIndex == -1
+        ? null
+        : doctorUsersToReturn[userIndex].doctorId;
     final linked = RosterDoctor(
       id: target.id,
       name: target.name,
@@ -405,8 +411,29 @@ class FakeRosterRepository implements RosterRepository {
       linkedUserEmail: email,
     );
     doctorsToReturn = [
-      for (final d in doctorsToReturn) d.id == doctorId ? linked : d,
+      for (final d in doctorsToReturn)
+        if (d.id == doctorId)
+          linked
+        else if (d.id == previousDoctorId && d.positionIds.isEmpty)
+          // Simulate backend soft-deleting an empty auto-created duplicate card.
+          ...const <RosterDoctor>[]
+        else
+          d,
     ];
+    if (userIndex != -1) {
+      final oldUser = doctorUsersToReturn[userIndex];
+      doctorUsersToReturn = [
+        for (final u in doctorUsersToReturn)
+          u.id == userId
+              ? DepartmentDoctorUser(
+                  id: oldUser.id,
+                  fullName: oldUser.fullName,
+                  email: oldUser.email,
+                  doctorId: doctorId,
+                )
+              : u,
+      ];
+    }
     return linked;
   }
 }
@@ -683,5 +710,179 @@ void main() {
       container.read(rosterManagementControllerProvider).errorMessage,
       'Team already exists',
     );
+  });
+
+  test('loadRoster loads invitations alongside teams, positions, shifts, and doctors', () async {
+    final activeInvite = StaffInvitation(
+      id: 'inv-1',
+      role: UserRole.doctor,
+      departmentId: 'dept-1',
+      doctorId: 'doc-1',
+      expiresAt: DateTime.now().toUtc().add(const Duration(days: 7)),
+    );
+    fakeRepo.invitationsToReturn = [activeInvite];
+
+    await container.read(rosterManagementControllerProvider.notifier).loadRoster();
+
+    final state = container.read(rosterManagementControllerProvider);
+    expect(state.invitations, [activeInvite]);
+  });
+
+  test('createStaffInvitation creates targeted and bulk invites and handles errors', () async {
+    final notifier = container.read(rosterManagementControllerProvider.notifier);
+
+    final targeted = await notifier.createStaffInvitation(doctorId: 'doc-1');
+    expect(targeted, isNotNull);
+    expect(targeted!.doctorId, 'doc-1');
+    expect(targeted.maxUses, 1);
+    expect(targeted.rawToken, isNotEmpty);
+
+    final bulk = await notifier.createStaffInvitation(maxUses: 5);
+    expect(bulk, isNotNull);
+    expect(bulk!.doctorId, isNull);
+    expect(bulk.maxUses, 5);
+
+    var state = container.read(rosterManagementControllerProvider);
+    expect(state.invitations.length, 2);
+
+    fakeRepo.exceptionToThrow = const ApiException(
+      type: ApiErrorType.validation,
+      statusCode: 400,
+      message: 'Failed to create invite',
+    );
+    final failed = await notifier.createStaffInvitation(doctorId: 'doc-1');
+    expect(failed, isNull);
+    state = container.read(rosterManagementControllerProvider);
+    expect(state.isSaving, isFalse);
+    expect(state.errorMessage, 'Failed to create invite');
+  });
+
+  test('revokeInvitation marks matching invitation inactive in state', () async {
+    fakeRepo.invitationsToReturn = [
+      StaffInvitation(
+        id: 'inv-1',
+        role: UserRole.doctor,
+        departmentId: 'dept-1',
+        doctorId: 'doc-1',
+        expiresAt: DateTime.now().toUtc().add(const Duration(days: 7)),
+      ),
+    ];
+    final notifier = container.read(rosterManagementControllerProvider.notifier);
+    await notifier.loadRoster();
+
+    final ok = await notifier.revokeInvitation(invitationId: 'inv-1');
+    expect(ok, isTrue);
+
+    final updated = container
+        .read(rosterManagementControllerProvider)
+        .invitations
+        .single;
+    expect(updated.id, 'inv-1');
+    expect(updated.revokedAt, isNotNull);
+    expect(updated.isActive, isFalse);
+  });
+
+  test('loadDepartmentDoctorUsers populates doctorUsers and resets loading flag on error', () async {
+    const docUser = DepartmentDoctorUser(
+      id: 'usr-1',
+      fullName: 'Dr. Panos',
+      email: 'panos@hospital.org',
+      doctorId: 'doc-1',
+    );
+    fakeRepo.doctorUsersToReturn = [docUser];
+    final notifier = container.read(rosterManagementControllerProvider.notifier);
+
+    await notifier.loadDepartmentDoctorUsers();
+    var state = container.read(rosterManagementControllerProvider);
+    expect(state.isLoadingDoctorUsers, isFalse);
+    expect(state.errorMessage, isNull);
+    expect(state.departmentDoctorUsers, [docUser]);
+
+    fakeRepo.exceptionToThrow = const ApiException(
+      type: ApiErrorType.server,
+      statusCode: 500,
+      message: 'Failed to load users',
+    );
+    await notifier.loadDepartmentDoctorUsers();
+    state = container.read(rosterManagementControllerProvider);
+    expect(state.isLoadingDoctorUsers, isFalse);
+    expect(state.errorMessage, 'Failed to load users');
+  });
+
+  test('linkDoctorToUser refreshes doctors, links user, and removes merged duplicate card', () async {
+    const orphanDuplicate = RosterDoctor(
+      id: 'doc-dup',
+      name: 'Panos Auto',
+      departmentId: 'dept-1',
+      positionIds: [],
+      linkedUserId: 'usr-1',
+      linkedUserEmail: 'panos@hospital.org',
+    );
+    const docUser = DepartmentDoctorUser(
+      id: 'usr-1',
+      fullName: 'Panos Auto',
+      email: 'panos@hospital.org',
+      doctorId: 'doc-dup',
+    );
+    fakeRepo.doctorsToReturn = [docPanos, orphanDuplicate];
+    fakeRepo.doctorUsersToReturn = [docUser];
+
+    final notifier = container.read(rosterManagementControllerProvider.notifier);
+    await notifier.loadRoster();
+    expect(
+      container.read(rosterManagementControllerProvider).doctors.length,
+      2,
+    );
+
+    final ok = await notifier.linkDoctorToUser(
+      doctorId: 'doc-1',
+      userId: 'usr-1',
+    );
+    expect(ok, isTrue);
+
+    final state = container.read(rosterManagementControllerProvider);
+    expect(state.doctors.length, 1);
+    expect(state.doctors.single.id, 'doc-1');
+    expect(state.doctors.single.linkedUserId, 'usr-1');
+    expect(state.doctors.single.linkedUserEmail, 'panos@hospital.org');
+  });
+
+  test('deleteTeam, deletePosition, and updateDoctor preserve linked user fields', () async {
+    const linkedDoc = RosterDoctor(
+      id: 'doc-1',
+      name: 'Dr. Panos',
+      departmentId: 'dept-1',
+      teamId: 'team-1',
+      positionIds: ['pos-1'],
+      linkedUserId: 'usr-1',
+      linkedUserEmail: 'panos@hospital.org',
+    );
+    fakeRepo.doctorsToReturn = [linkedDoc];
+
+    final notifier = container.read(rosterManagementControllerProvider.notifier);
+    await notifier.loadRoster();
+
+    expect(
+      await notifier.updateDoctor(
+        existingDoctor: linkedDoc,
+        name: 'Dr. Panos',
+        teamId: 'team-1',
+        positionIds: ['pos-1', 'pos-2'],
+      ),
+      isTrue,
+    );
+    var doc = container.read(rosterManagementControllerProvider).doctors.single;
+    expect(doc.linkedUserId, 'usr-1');
+    expect(doc.linkedUserEmail, 'panos@hospital.org');
+
+    expect(await notifier.deletePosition(positionId: 'pos-1'), isTrue);
+    doc = container.read(rosterManagementControllerProvider).doctors.single;
+    expect(doc.linkedUserId, 'usr-1');
+    expect(doc.linkedUserEmail, 'panos@hospital.org');
+
+    expect(await notifier.deleteTeam(teamId: 'team-1'), isTrue);
+    doc = container.read(rosterManagementControllerProvider).doctors.single;
+    expect(doc.linkedUserId, 'usr-1');
+    expect(doc.linkedUserEmail, 'panos@hospital.org');
   });
 }

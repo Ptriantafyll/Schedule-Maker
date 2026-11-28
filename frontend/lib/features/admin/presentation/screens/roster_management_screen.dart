@@ -5,6 +5,7 @@ import 'package:frontend/features/admin/domain/models/roster_doctor.dart';
 import 'package:frontend/features/admin/domain/models/roster_position.dart';
 import 'package:frontend/features/admin/domain/models/roster_shift.dart';
 import 'package:frontend/features/admin/domain/models/roster_team.dart';
+import 'package:frontend/features/admin/domain/models/staff_invitation.dart';
 import 'package:frontend/features/admin/presentation/controllers/roster_management_controller.dart';
 import 'package:frontend/features/admin/presentation/widgets/roster_dialogs.dart';
 
@@ -147,6 +148,55 @@ class _RosterManagementScreenState
     }
   }
 
+  Future<void> _handleBulkInvitePressed() async {
+    final maxUses = await showBulkInviteDialog(context);
+    if (maxUses == null || !mounted) return;
+
+    final created = await ref
+        .read(rosterManagementControllerProvider.notifier)
+        .createStaffInvitation(maxUses: maxUses);
+    if (created != null && mounted) {
+      await showGeneratedTokenDialog(context, invitation: created);
+    }
+  }
+
+  Future<void> _handleInviteDoctor(RosterDoctor doctor) async {
+    final created = await ref
+        .read(rosterManagementControllerProvider.notifier)
+        .createStaffInvitation(doctorId: doctor.id);
+    if (created != null && mounted) {
+      await showGeneratedTokenDialog(
+        context,
+        invitation: created,
+        doctorName: doctor.name,
+      );
+    }
+  }
+
+  Future<void> _handleRevokeInvitation(String invitationId) async {
+    final ok = await ref
+        .read(rosterManagementControllerProvider.notifier)
+        .revokeInvitation(invitationId: invitationId);
+    if (ok) _showSuccess('Invitation revoked.');
+  }
+
+  Future<void> _handleLinkUserPressed({
+    required RosterDoctor doctor,
+    required List<RosterDoctor> allDoctors,
+  }) async {
+    final userId = await showLinkDoctorUserDialog(
+      context,
+      doctor: doctor,
+      allDoctors: allDoctors,
+    );
+    if (userId == null || !mounted) return;
+
+    final ok = await ref
+        .read(rosterManagementControllerProvider.notifier)
+        .linkDoctorToUser(doctorId: doctor.id, userId: userId);
+    if (ok) _showSuccess('Account linked.');
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<RosterManagementState>(rosterManagementControllerProvider, (
@@ -167,6 +217,14 @@ class _RosterManagementScreenState
     final state = ref.watch(rosterManagementControllerProvider);
     final teamNames = {for (final t in state.teams) t.id: t.name};
     final posNames = {for (final p in state.positions) p.id: p.name};
+    final activeDoctorInvites = <String, StaffInvitation>{
+      for (final inv in state.invitations)
+        if (inv.isActive && inv.doctorId != null) inv.doctorId!: inv,
+    };
+    final activeBulkInvites = [
+      for (final inv in state.invitations)
+        if (inv.isActive && inv.doctorId == null) inv,
+    ];
 
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(
@@ -210,14 +268,17 @@ class _RosterManagementScreenState
                         teams: state.teams,
                         positions: state.positions,
                       ),
+                      secondaryActionLabel: 'Bulk Invite',
+                      onSecondaryAction: _handleBulkInvitePressed,
                     ),
                     const SizedBox(height: 10),
                     _HorizontalStrip(
-                      height: 224,
+                      height: 296,
                       itemCount: state.doctors.length,
                       emptyMessage: 'No doctors added to this department yet.',
                       itemBuilder: (context, index) {
                         final doctor = state.doctors[index];
+                        final activeInvite = activeDoctorInvites[doctor.id];
                         return _DoctorCard(
                           doctor: doctor,
                           teamName: doctor.teamId != null
@@ -227,6 +288,20 @@ class _RosterManagementScreenState
                             for (final pid in doctor.positionIds)
                               if (posNames[pid] != null) posNames[pid]!,
                           ],
+                          activeInvitation: activeInvite,
+                          onInvitePressed: state.isSaving
+                              ? null
+                              : () => _handleInviteDoctor(doctor),
+                          onRevokeInvitePressed:
+                              (state.isSaving || activeInvite == null)
+                              ? null
+                              : () => _handleRevokeInvitation(activeInvite.id),
+                          onLinkUserPressed: state.isSaving
+                              ? null
+                              : () => _handleLinkUserPressed(
+                                  doctor: doctor,
+                                  allDoctors: state.doctors,
+                                ),
                           onDatesPressed: () => showDoctorDatesDialog(
                             context,
                             doctor: doctor,
@@ -248,6 +323,33 @@ class _RosterManagementScreenState
                         );
                       },
                     ),
+                    if (activeBulkInvites.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            for (final inv in activeBulkInvites)
+                              InputChip(
+                                avatar: const Icon(
+                                  Icons.vpn_key_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  'Bulk Invite: ${inv.usedCount}/${inv.maxUses} used',
+                                ),
+                                deleteButtonTooltipMessage:
+                                    'Revoke bulk invitation',
+                                onDeleted: state.isSaving
+                                    ? null
+                                    : () => _handleRevokeInvitation(inv.id),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     _SectionHeader(
                       title: 'Positions & Shifts',
@@ -414,46 +516,70 @@ class _SectionHeader extends StatelessWidget {
     required this.count,
     required this.actionLabel,
     required this.onAction,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
   });
 
   final String title;
   final int count;
   final String actionLabel;
   final VoidCallback onAction;
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
         children: [
-          Text(
-            title,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '$count',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSecondaryContainer,
-                fontWeight: FontWeight.w700,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '$count',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSecondaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const Spacer(),
-          FilledButton.icon(
-            onPressed: onAction,
-            icon: const Icon(Icons.add, size: 18),
-            label: Text(actionLabel),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (secondaryActionLabel != null && onSecondaryAction != null)
+                OutlinedButton.icon(
+                  onPressed: onSecondaryAction,
+                  icon: const Icon(Icons.group_add_outlined, size: 18),
+                  label: Text(secondaryActionLabel!),
+                ),
+              FilledButton.icon(
+                onPressed: onAction,
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(actionLabel),
+              ),
+            ],
           ),
         ],
       ),
@@ -518,6 +644,10 @@ class _DoctorCard extends StatelessWidget {
     required this.doctor,
     required this.teamName,
     required this.positionNames,
+    this.activeInvitation,
+    this.onInvitePressed,
+    this.onRevokeInvitePressed,
+    this.onLinkUserPressed,
     required this.onDatesPressed,
     required this.onEditPressed,
     required this.onDeletePressed,
@@ -526,9 +656,95 @@ class _DoctorCard extends StatelessWidget {
   final RosterDoctor doctor;
   final String? teamName;
   final List<String> positionNames;
+  final StaffInvitation? activeInvitation;
+  final VoidCallback? onInvitePressed;
+  final VoidCallback? onRevokeInvitePressed;
+  final VoidCallback? onLinkUserPressed;
   final VoidCallback onDatesPressed;
   final VoidCallback onEditPressed;
   final VoidCallback onDeletePressed;
+
+  Widget _buildAccountRow(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    if (doctor.linkedUserId != null) {
+      return Row(
+        children: [
+          _StatusPill(
+            label: 'Active Account',
+            backgroundColor: Colors.green.shade50,
+            textColor: Colors.green.shade800,
+          ),
+          if (doctor.linkedUserEmail != null) ...[
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                doctor.linkedUserEmail!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    if (activeInvitation != null) {
+      return Wrap(
+        spacing: 4,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _StatusPill(
+            label: 'Invite Pending',
+            backgroundColor: Colors.amber.shade50,
+            textColor: Colors.amber.shade900,
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+            ),
+            onPressed: onRevokeInvitePressed,
+            child: const Text('Revoke'),
+          ),
+        ],
+      );
+    }
+
+    return Wrap(
+      spacing: 4,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _StatusPill(
+          label: 'No Account',
+          backgroundColor: scheme.surfaceContainerHighest,
+          textColor: scheme.onSurfaceVariant,
+        ),
+        TextButton(
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+          ),
+          onPressed: onInvitePressed,
+          child: const Text('Invite'),
+        ),
+        TextButton(
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+          ),
+          onPressed: onLinkUserPressed,
+          child: const Text('Link User'),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -636,6 +852,9 @@ class _DoctorCard extends StatelessWidget {
                         ),
                       ),
               ),
+              const SizedBox(height: 8),
+              _buildAccountRow(context),
+              const SizedBox(height: 4),
               Row(
                 children: [
                   OutlinedButton.icon(
@@ -658,6 +877,36 @@ class _DoctorCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({
+    required this.label,
+    required this.backgroundColor,
+    required this.textColor,
+  });
+
+  final String label;
+  final Color backgroundColor;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: textColor,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

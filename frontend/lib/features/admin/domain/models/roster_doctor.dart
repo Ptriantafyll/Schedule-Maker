@@ -47,4 +47,25 @@ class RosterDoctor {
   @override
   String toString() =>
       'RosterDoctor(id: $id, name: $name, departmentId: $departmentId, teamId: $teamId, positionIds: $positionIds, linkedUserId: $linkedUserId, linkedUserEmail: $linkedUserEmail)';
+
+  RosterDoctor copyWith({
+    String? id,
+    String? name,
+    String? departmentId,
+    String? teamId,
+    bool clearTeam = false,
+    List<String>? positionIds,
+    String? linkedUserId,
+    String? linkedUserEmail,
+  }) {
+    return RosterDoctor(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      departmentId: departmentId ?? this.departmentId,
+      teamId: clearTeam ? null : (teamId ?? this.teamId),
+      positionIds: positionIds ?? this.positionIds,
+      linkedUserId: linkedUserId ?? this.linkedUserId,
+      linkedUserEmail: linkedUserEmail ?? this.linkedUserEmail,
+    );
+  }
 }

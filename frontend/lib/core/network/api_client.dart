@@ -287,3 +287,21 @@ class ApiClient {
     }
   }
 }
+
+extension ApiClientListExtension on ApiClient {
+  Future<List<T>> fetchList<T>(
+    String path,
+    T Function(Map<String, dynamic> json) toDomain, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    final response = await get<List<dynamic>>(
+      path,
+      queryParameters: queryParameters,
+    );
+    final rawList = response.data ?? const <dynamic>[];
+
+    return rawList
+        .map((item) => toDomain(item as Map<String, dynamic>))
+        .toList();
+  }
+}

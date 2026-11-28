@@ -14,11 +14,19 @@ import 'package:frontend/features/admin/presentation/screens/admin_screen.dart';
 import 'package:frontend/features/auth/domain/models/user.dart';
 import 'package:frontend/features/auth/domain/models/user_role.dart';
 import 'package:frontend/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:frontend/features/admin/presentation/widgets/admin_hero_card.dart';
+import 'package:frontend/features/admin/presentation/widgets/draft_preview_canvas.dart';
 import 'package:frontend/features/admin/presentation/widgets/excel_upload_dialog.dart';
 import 'package:frontend/features/admin/presentation/widgets/generation_mode_dialog.dart';
 import 'package:frontend/core/network/api_exception.dart';
+import 'package:frontend/features/admin/domain/models/roster_doctor.dart';
+import 'package:frontend/features/admin/domain/models/roster_position.dart';
+import 'package:frontend/features/admin/domain/models/roster_team.dart';
 import 'package:frontend/features/admin/domain/models/schedule_summary.dart';
 import 'package:frontend/features/admin/domain/models/target_month_info.dart';
+import 'package:frontend/features/dashboard/data/repositories/dashboard_repository.dart';
+import 'package:frontend/features/dashboard/domain/models/published_assignment.dart';
+import 'package:frontend/features/dashboard/presentation/widgets/dashboard_view.dart';
 import 'package:frontend/shared/widgets/bottom_nav_bar.dart';
 import 'package:frontend/shared/widgets/profile_drawer.dart';
 
@@ -173,6 +181,65 @@ class FakeAdminScheduleDraftRepository implements ScheduleDraftRepository {
   }
 }
 
+class FakeAdminDashboardRepository implements DashboardRepository {
+  List<String> publishedMonthsToReturn = const ['2026-11'];
+  List<PublishedAssignment> assignmentsToReturn = const [
+    PublishedAssignment(
+      id: 'assign-1',
+      doctorId: 'doc-1',
+      shiftId: 'shift-1',
+      date: '2099-11-15',
+      doctorName: 'Dr. Gregory House',
+      positionId: 'pos-1',
+      positionName: 'ER',
+      shiftName: 'Night',
+    ),
+  ];
+  List<RosterDoctor> rosterToReturn = const [
+    RosterDoctor(
+      id: 'doc-1',
+      name: 'Dr. Gregory House',
+      departmentId: 'dept-er',
+      teamId: 'team-1',
+      positionIds: [],
+    ),
+  ];
+  List<String> doctorPositionIdsToReturn = const ['pos-1'];
+  List<RosterTeam> teamsToReturn = const [
+    RosterTeam(id: 'team-1', name: 'Diagnostics', departmentId: 'dept-er'),
+  ];
+  List<RosterPosition> positionsToReturn = const [
+    RosterPosition(
+      id: 'pos-1',
+      name: 'ER',
+      departmentId: 'dept-er',
+      dutyDays: [0, 1, 2, 3, 4, 5, 6],
+    ),
+  ];
+
+  @override
+  Future<List<PublishedAssignment>> fetchPublishedAssignments({
+    required String targetMonth,
+  }) async => assignmentsToReturn;
+
+  @override
+  Future<List<RosterDoctor>> fetchDoctorRoster() async => rosterToReturn;
+
+  @override
+  Future<List<RosterTeam>> fetchTeams() async => teamsToReturn;
+
+  @override
+  Future<List<RosterPosition>> fetchPositions() async => positionsToReturn;
+
+  @override
+  Future<List<String>> fetchPublishedMonths() async => publishedMonthsToReturn;
+
+  @override
+  Future<List<String>> fetchDoctorPositionIds({
+    required String doctorId,
+  }) async => doctorPositionIdsToReturn;
+}
+
 void main() {
   const testAdmin = User(
     id: 'adm-101',
@@ -182,9 +249,27 @@ void main() {
     departmentId: 'dept-er',
   );
 
+  const testDoctor = User(
+    id: 'doc-user-101',
+    email: 'house@hospital.org',
+    fullName: 'Dr. Gregory House',
+    role: UserRole.doctor,
+    departmentId: 'dept-er',
+    doctorId: 'doc-1',
+  );
+
+  const testViewer = User(
+    id: 'view-user-101',
+    email: 'viewer@hospital.org',
+    fullName: 'Hospital Viewer',
+    role: UserRole.viewer,
+    departmentId: 'dept-er',
+  );
+
   Widget createWidgetUnderTest({
     User? user = testAdmin,
     ScheduleDraftRepository? repository,
+    DashboardRepository? dashboardRepository,
     Future<String?> Function({
       required String fileName,
       required List<int> bytes,
@@ -196,6 +281,9 @@ void main() {
         currentUserProvider.overrideWithValue(user),
         scheduleDraftRepositoryProvider.overrideWithValue(
           repository ?? FakeAdminScheduleDraftRepository(),
+        ),
+        dashboardRepositoryProvider.overrideWithValue(
+          dashboardRepository ?? FakeAdminDashboardRepository(),
         ),
       ],
       child: MaterialApp(
@@ -633,6 +721,74 @@ void main() {
 
       expect(fakeRepo.publishScheduleDraftCallCount, equals(1));
       expect(find.textContaining('published successfully'), findsOneWidget);
+    });
+  });
+
+  group('AdminScreen Role-Aware Shell Tests', () {
+    testWidgets('doctor hides Admin tab, skips admin draft calls, and opens Tab 0', (
+      tester,
+    ) async {
+      final draftRepo = FakeAdminScheduleDraftRepository();
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: testDoctor,
+          repository: draftRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dashboard'), findsOneWidget);
+      expect(find.text('Schedule'), findsOneWidget);
+      expect(find.text('Requests'), findsOneWidget);
+      expect(find.text('Admin'), findsNothing);
+      expect(find.byType(DashboardView), findsOneWidget);
+      expect(find.byType(AdminHeroCard), findsNothing);
+      expect(find.byType(DraftPreviewCanvas), findsNothing);
+      expect(draftRepo.getActiveDraftCallCount, equals(0));
+    });
+
+    testWidgets('viewer hides Admin tab, skips admin draft calls, and opens Tab 0', (
+      tester,
+    ) async {
+      final draftRepo = FakeAdminScheduleDraftRepository();
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: testViewer,
+          repository: draftRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dashboard'), findsOneWidget);
+      expect(find.text('Admin'), findsNothing);
+      expect(find.byType(DashboardView), findsOneWidget);
+      expect(find.byType(AdminHeroCard), findsNothing);
+      expect(find.byType(DraftPreviewCanvas), findsNothing);
+      expect(draftRepo.getActiveDraftCallCount, equals(0));
+    });
+
+    testWidgets('departmentAdmin keeps Admin tab and switches between Tab 0 and Tab 3', (
+      tester,
+    ) async {
+      await tester.pumpWidget(createWidgetUnderTest(user: testAdmin));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Admin'), findsOneWidget);
+      expect(find.byType(AdminHeroCard), findsOneWidget);
+
+      await tester.tap(find.text('Dashboard'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DashboardView), findsOneWidget);
+      expect(find.byType(AdminHeroCard), findsNothing);
+
+      await tester.tap(find.text('Admin'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AdminHeroCard), findsOneWidget);
+      expect(find.byType(DashboardView), findsNothing);
     });
   });
 }

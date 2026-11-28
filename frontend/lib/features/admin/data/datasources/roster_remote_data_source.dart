@@ -27,19 +27,7 @@ class RosterRemoteDataSource {
 
   final ApiClient _apiClient;
 
-  Future<List<T>> _fetchList<T>(
-    String path,
-    T Function(Map<String, dynamic> json) toDomain,
-  ) async {
-    final response = await _apiClient.get<List<dynamic>>(path);
-    final rawList = response.data ?? const <dynamic>[];
-
-    return rawList
-        .map((item) => toDomain(item as Map<String, dynamic>))
-        .toList();
-  }
-
-  Future<List<RosterTeam>> fetchTeams() => _fetchList(
+  Future<List<RosterTeam>> fetchTeams() => _apiClient.fetchList(
     '/api/v1/teams/',
     (json) => RosterTeamDto.fromJson(json).toDomain(),
   );
@@ -69,7 +57,7 @@ class RosterRemoteDataSource {
     await _apiClient.delete<void>('/api/v1/teams/$teamId');
   }
 
-  Future<List<RosterPosition>> fetchPositions() => _fetchList(
+  Future<List<RosterPosition>> fetchPositions() => _apiClient.fetchList(
     '/api/v1/positions/',
     (json) => RosterPositionDto.fromJson(json).toDomain(),
   );
@@ -103,7 +91,7 @@ class RosterRemoteDataSource {
     await _apiClient.delete<void>('/api/v1/positions/$positionId');
   }
 
-  Future<List<RosterShift>> fetchShifts() => _fetchList(
+  Future<List<RosterShift>> fetchShifts() => _apiClient.fetchList(
     '/api/v1/shifts/',
     (json) => RosterShiftDto.fromJson(json).toDomain(),
   );
@@ -149,7 +137,7 @@ class RosterRemoteDataSource {
     await _apiClient.delete<void>('/api/v1/shifts/$shiftId');
   }
 
-  Future<List<RosterDoctor>> fetchDoctors() => _fetchList(
+  Future<List<RosterDoctor>> fetchDoctors() => _apiClient.fetchList(
     '/api/v1/doctors/',
     (json) => RosterDoctorDto.fromJson(json).toDomain(),
   );
@@ -213,7 +201,7 @@ class RosterRemoteDataSource {
 
   Future<List<DoctorUnavailability>> fetchDoctorUnavailabilities({
     required String doctorId,
-  }) => _fetchList(
+  }) => _apiClient.fetchList(
     '/api/v1/doctors/$doctorId/unavailability',
     (json) => DoctorUnavailabilityDto.fromJson(json).toDomain(),
   );
@@ -241,7 +229,7 @@ class RosterRemoteDataSource {
 
   Future<List<DoctorPreAssignment>> fetchDoctorPreAssignments({
     required String doctorId,
-  }) => _fetchList(
+  }) => _apiClient.fetchList(
     '/api/v1/doctors/$doctorId/pre-assignments',
     (json) => DoctorPreAssignmentDto.fromJson(json).toDomain(),
   );
@@ -268,7 +256,7 @@ class RosterRemoteDataSource {
     );
   }
 
-  Future<List<StaffInvitation>> fetchInvitations() => _fetchList(
+  Future<List<StaffInvitation>> fetchInvitations() => _apiClient.fetchList(
     '/api/v1/auth/invitations',
     (json) => StaffInvitationDto.fromJson(json).toDomain(),
   );
@@ -296,10 +284,11 @@ class RosterRemoteDataSource {
     return StaffInvitationDto.fromJson(response.data!).toDomain();
   }
 
-  Future<List<DepartmentDoctorUser>> fetchDepartmentDoctorUsers() => _fetchList(
-    '/api/v1/doctors/users',
-    (json) => DepartmentDoctorUserDto.fromJson(json).toDomain(),
-  );
+  Future<List<DepartmentDoctorUser>> fetchDepartmentDoctorUsers() =>
+      _apiClient.fetchList(
+        '/api/v1/doctors/users',
+        (json) => DepartmentDoctorUserDto.fromJson(json).toDomain(),
+      );
 
   Future<RosterDoctor> linkDoctorToUser({
     required String doctorId,
