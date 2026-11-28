@@ -13,6 +13,9 @@ import 'package:frontend/features/admin/presentation/widgets/generation_mode_dia
 import 'package:frontend/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:frontend/features/dashboard/presentation/controllers/dashboard_controller.dart';
 import 'package:frontend/features/dashboard/presentation/widgets/dashboard_view.dart';
+import 'package:frontend/features/schedule/presentation/controllers/published_schedule_controller.dart';
+import 'package:frontend/features/schedule/presentation/widgets/published_schedule_view.dart';
+import 'package:frontend/features/schedule/presentation/widgets/requests_placeholder_view.dart';
 import 'package:frontend/shared/widgets/bottom_nav_bar.dart';
 import 'package:frontend/shared/widgets/profile_drawer.dart';
 
@@ -54,6 +57,9 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
           currentUser.role.requiresDepartment &&
           currentUser.departmentId != null) {
         ref.read(dashboardControllerProvider.notifier).loadDashboard();
+        ref
+            .read(publishedScheduleControllerProvider.notifier)
+            .loadInitialSchedule();
       }
     });
   }
@@ -311,8 +317,8 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         0 => DashboardView(
           onViewFullSchedule: () => setState(() => _currentIndex = 1),
         ),
-        1 => const Center(child: Text('Full schedule view coming soon.')),
-        2 => const Center(child: Text('Shift requests coming soon.')),
+        1 => const PublishedScheduleView(),
+        2 => const RequestsPlaceholderView(),
         _ => _buildAdminBody(genState, availableMonths),
       },
       bottomNavigationBar: BottomNavBar(

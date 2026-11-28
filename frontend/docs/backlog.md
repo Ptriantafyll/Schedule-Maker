@@ -104,3 +104,67 @@ Currently, the in-app dashboard does not have interactive management interfaces 
 - Administrators can manually configure their entire departmental roster, positions, shifts, unavailabilities, and pre-assignments through the app.
 - In-app roster solver produces valid CP-SAT assignments respecting all configured constraints.
 
+---
+
+### BL-004: Copy-Pasteable Invitation Signup Links (Deep Linking)
+
+**Area:** Authentication & Admin Invitations / Onboarding UX  
+**Priority:** Medium
+
+#### Problem
+
+Currently, generating an invitation in `showGeneratedTokenDialog` copies only the raw token string, and invitees must manually open the app, switch from `LoginScreen` to `SignupScreen`, and paste the token into the form. While `SignupScreen` already accepts `initialInvitationToken` (`frontend/lib/features/auth/presentation/screens/signup_screen.dart`), `AuthGate` and the app's URL routing do not read an invitation query parameter or deep-link route, and the generated token dialog does not build a shareable URL.
+
+#### Required Work
+
+1. **Invitation Link Generation (`showGeneratedTokenDialog` & Config)**:
+   - Construct the full signup URL (e.g. `${Uri.base.origin}/#/signup?token=${Uri.encodeQueryComponent(rawToken)}` or configurable `FRONTEND_BASE_URL` for non-web builds) and offer a one-tap **Copy Invite Link** action alongside copying the raw token.
+2. **Startup Route & Deep-Link Parsing (`main.dart` & `AuthGate`)**:
+   - Read the initial route / query parameter (`?token=...` from `Uri.base` on Web or `app_links` / `go_router` for mobile deep links).
+   - When an unauthenticated user lands with a `token` parameter, initialize `AuthGate` directly in signup mode (`_showSignup = true`) and pass `initialInvitationToken: token` to `SignupScreen`.
+3. **Edge Cases & Security**:
+   - Strip or replace the `token` query parameter from browser history after successful signup or manual navigation to login so stale tokens are not replayed on refresh.
+   - Avoid leaking raw tokens in analytics or error logs.
+
+#### Completion Criteria
+
+- Admins can copy a single clickable signup URL from the invitation dialog.
+- Opening the link routes directly to `SignupScreen` with the invitation token pre-filled cleanly across Flutter Web and supported mobile deep links.
+
+---
+
+### BL-005: Auth Screens Support Footer & Password Reset Copy Cleanup
+
+**Area:** Authentication UI (`LoginScreen` & `SignupScreen`)  
+**Priority:** Low
+
+#### Problem
+
+The Help Desk footer banners (`"Need assistance? Contact the Help Desk (Ext. 4420)"`) in `frontend/lib/features/auth/presentation/screens/login_screen.dart` and `signup_screen.dart` were commented out, and the *"Forgot Password?"* dialog copy in `login_screen.dart` was changed to `"Password reset is coming soon."`. The corresponding 3 assertions in `login_screen_test.dart` and `signup_screen_test.dart` are temporarily commented out until final support/help contact details are decided.
+
+#### Required Work
+
+1. Decide whether to remove the commented-out Help Desk containers permanently or restore them with real support contact details/links.
+2. Coordinate *"Forgot Password?"* dialog behavior with `BL-001` (Self-Service Password Reset Flow).
+3. Update or re-enable the commented-out assertions in `frontend/test/features/auth/presentation/screens/login_screen_test.dart` and `frontend/test/features/auth/presentation/screens/signup_screen_test.dart` to match the final UI.
+
+---
+
+### BL-006: Split `AdminScreen` into `AppShell` and `AdminView`
+
+**Area:** App Architecture / Navigation Shell  
+**Priority:** Low
+
+#### Problem
+
+[`frontend/lib/features/admin/presentation/screens/admin_screen.dart`](../lib/features/admin/presentation/screens/admin_screen.dart) currently mixes two responsibilities: the shared 4-tab `Scaffold` + `AppBar` + `ProfileDrawer` + `BottomNavBar` shell used by all roles (`DOCTOR`, `VIEWER`, `DEPARTMENT_ADMIN`, `SUPER_ADMIN`) and the Admin Schedule Generation tab body (`AdminHeroCard`, `DraftPreviewCanvas`, generate/export/publish handlers).
+
+#### Required Work
+
+1. Extract the shared shell (`Scaffold`, `AppBar`, `ProfileDrawer`, `BottomNavBar`, and role-aware tab switching) into `frontend/lib/shared/screens/app_shell.dart` (or `home_shell.dart`) and update `frontend/lib/main.dart` to pass it to `AuthGate`.
+2. Extract the Admin tab body and action handlers into `frontend/lib/features/admin/presentation/widgets/admin_view.dart` so all 4 bottom-nav tabs (`DashboardView`, `PublishedScheduleView`, `RequestsPlaceholderView`, `AdminView`) sit symmetrically inside the shared shell.
+3. Update `admin_screen_test.dart` (renamed to `app_shell_test.dart`) and verify `flutter analyze` and `flutter test -j 1` pass cleanly.
+
+
+
+

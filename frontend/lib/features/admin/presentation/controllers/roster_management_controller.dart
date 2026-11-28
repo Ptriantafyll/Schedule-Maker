@@ -14,9 +14,6 @@ class RosterManagementController extends Notifier<RosterManagementState> {
   @override
   RosterManagementState build() => const RosterManagementState();
 
-  String _extractErrorMessage(Object error) =>
-      error is ApiException ? error.message : error.toString();
-
   Future<bool> _mutate(
     Future<void> Function(RosterRepository repo) action,
   ) async {
@@ -25,7 +22,7 @@ class RosterManagementController extends Notifier<RosterManagementState> {
       await action(ref.read(rosterRepositoryProvider));
       return true;
     } catch (e) {
-      state = state.copyWith(errorMessage: _extractErrorMessage(e));
+      state = state.copyWith(errorMessage: extractApiErrorMessage(e));
       return false;
     } finally {
       state = state.copyWith(isSaving: false);
@@ -51,7 +48,7 @@ class RosterManagementController extends Notifier<RosterManagementState> {
         invitations: results[4] as List<StaffInvitation>,
       );
     } catch (e) {
-      state = state.copyWith(errorMessage: _extractErrorMessage(e));
+      state = state.copyWith(errorMessage: extractApiErrorMessage(e));
     } finally {
       state = state.copyWith(isLoading: false);
     }
@@ -290,7 +287,7 @@ class RosterManagementController extends Notifier<RosterManagementState> {
         selectedDoctorPreAssignments: preAssignments,
       );
     } catch (e) {
-      state = state.copyWith(errorMessage: _extractErrorMessage(e));
+      state = state.copyWith(errorMessage: extractApiErrorMessage(e));
     } finally {
       state = state.copyWith(isLoadingDates: false);
     }
@@ -391,7 +388,7 @@ class RosterManagementController extends Notifier<RosterManagementState> {
       state = state.copyWith(invitations: invitations);
       return created;
     } catch (e) {
-      state = state.copyWith(errorMessage: _extractErrorMessage(e));
+      state = state.copyWith(errorMessage: extractApiErrorMessage(e));
       return null;
     } finally {
       state = state.copyWith(isSaving: false);
@@ -418,7 +415,7 @@ class RosterManagementController extends Notifier<RosterManagementState> {
           .fetchDepartmentDoctorUsers();
       state = state.copyWith(departmentDoctorUsers: users);
     } catch (e) {
-      state = state.copyWith(errorMessage: _extractErrorMessage(e));
+      state = state.copyWith(errorMessage: extractApiErrorMessage(e));
     } finally {
       state = state.copyWith(isLoadingDoctorUsers: false);
     }

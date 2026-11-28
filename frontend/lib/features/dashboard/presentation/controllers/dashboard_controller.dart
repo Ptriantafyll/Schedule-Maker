@@ -16,13 +16,6 @@ class DashboardController extends Notifier<DashboardState> {
   @override
   DashboardState build() => const DashboardState();
 
-  String _extractErrorMessage(Object error) =>
-      error is ApiException ? error.message : error.toString();
-
-  List<PublishedAssignment> _sortByDate(
-    List<PublishedAssignment> assignments,
-  ) => [...assignments]..sort((a, b) => a.date.compareTo(b.date));
-
   List<PublishedAssignment> _myAssignments(
     List<PublishedAssignment> assignments,
     User currentUser,
@@ -76,11 +69,10 @@ class DashboardController extends Notifier<DashboardState> {
       return;
     }
 
-    final referenceDate = now ?? DateTime.now();
-    final month = referenceDate.month.toString().padLeft(2, '0');
-    final day = referenceDate.day.toString().padLeft(2, '0');
-    final targetMonth = '${referenceDate.year}-$month';
-    final todayKey = '$targetMonth-$day';
+    // shortcut: substring ISO format assumes 4-digit year (1000..9999).
+    final isoDate = (now ?? DateTime.now()).toIso8601String();
+    final targetMonth = isoDate.substring(0, 7);
+    final todayKey = isoDate.substring(0, 10);
 
     state = state.copyWith(isLoading: true, clearError: true);
     try {
@@ -102,7 +94,7 @@ class DashboardController extends Notifier<DashboardState> {
 
       final isMonthPublished = publishedMonths.contains(targetMonth);
       final assignments = isMonthPublished
-          ? _sortByDate(
+          ? PublishedAssignment.sortByDate(
               await repo.fetchPublishedAssignments(targetMonth: targetMonth),
             )
           : const <PublishedAssignment>[];
@@ -141,7 +133,7 @@ class DashboardController extends Notifier<DashboardState> {
         rosterHeadcount: roster.length,
       );
     } catch (e) {
-      state = state.copyWith(errorMessage: _extractErrorMessage(e));
+      state = state.copyWith(errorMessage: extractApiErrorMessage(e));
     } finally {
       state = state.copyWith(isLoading: false);
     }

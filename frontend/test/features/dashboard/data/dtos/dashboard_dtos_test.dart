@@ -105,4 +105,32 @@ void main() {
     expect(member.linkedUserId, isNull);
     expect(member.linkedUserEmail, isNull);
   });
+
+  test('PublishedAssignment.sortByDate sorts chronologically with id tie-breaker on const list', () {
+    const items = [
+      PublishedAssignment(
+        id: 'b',
+        doctorId: 'doc-1',
+        shiftId: 's-1',
+        date: '2026-11-14',
+      ),
+      PublishedAssignment(
+        id: 'c',
+        doctorId: 'doc-1',
+        shiftId: 's-1',
+        date: '2026-11-10',
+      ),
+      PublishedAssignment(
+        id: 'a',
+        doctorId: 'doc-1',
+        shiftId: 's-1',
+        date: '2026-11-14',
+      ),
+    ];
+
+    final sorted = PublishedAssignment.sortByDate(items);
+
+    expect(sorted.map((a) => a.id).toList(), ['c', 'a', 'b']);
+    expect(items.map((a) => a.id).toList(), ['b', 'c', 'a']);
+  });
 }

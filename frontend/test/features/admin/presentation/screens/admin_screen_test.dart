@@ -27,6 +27,8 @@ import 'package:frontend/features/admin/domain/models/target_month_info.dart';
 import 'package:frontend/features/dashboard/data/repositories/dashboard_repository.dart';
 import 'package:frontend/features/dashboard/domain/models/published_assignment.dart';
 import 'package:frontend/features/dashboard/presentation/widgets/dashboard_view.dart';
+import 'package:frontend/features/schedule/presentation/widgets/published_schedule_view.dart';
+import 'package:frontend/features/schedule/presentation/widgets/requests_placeholder_view.dart';
 import 'package:frontend/shared/widgets/bottom_nav_bar.dart';
 import 'package:frontend/shared/widgets/profile_drawer.dart';
 
@@ -789,6 +791,38 @@ void main() {
 
       expect(find.byType(AdminHeroCard), findsOneWidget);
       expect(find.byType(DashboardView), findsNothing);
+    });
+
+    testWidgets('View Full Schedule on Tab 0 switches to populated PublishedScheduleView on Tab 1', (
+      tester,
+    ) async {
+      await tester.pumpWidget(createWidgetUnderTest(user: testDoctor));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('View Full Schedule'));
+      await tester.tap(find.text('View Full Schedule'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PublishedScheduleView), findsOneWidget);
+      expect(find.text('2026-11'), findsOneWidget);
+      expect(find.text('My Shifts'), findsOneWidget);
+      expect(find.text('Dr. Gregory House'), findsAtLeastNWidgets(1));
+    });
+
+    testWidgets('Schedule and Requests bottom nav tabs render PublishedScheduleView and RequestsPlaceholderView', (
+      tester,
+    ) async {
+      await tester.pumpWidget(createWidgetUnderTest(user: testViewer));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Schedule'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PublishedScheduleView), findsOneWidget);
+
+      await tester.tap(find.text('Requests'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RequestsPlaceholderView), findsOneWidget);
+      expect(find.text('Shift Requests'), findsOneWidget);
     });
   });
 }

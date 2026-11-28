@@ -24,3 +24,6 @@ final class ApiException implements Exception {
     return 'ApiException(type: $type, statusCode: $statusCode, message: $message)';
   }
 }
+
+String extractApiErrorMessage(Object error) =>
+    error is ApiException ? error.message : error.toString();

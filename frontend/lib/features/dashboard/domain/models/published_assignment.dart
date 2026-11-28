@@ -56,4 +56,11 @@ class PublishedAssignment {
   @override
   String toString() =>
       'PublishedAssignment(id: $id, doctorId: $doctorId, shiftId: $shiftId, date: $date, positionName: $positionName, shiftName: $shiftName)';
+
+  static List<PublishedAssignment> sortByDate(
+    List<PublishedAssignment> assignments,
+  ) => [...assignments]..sort((a, b) {
+      final byDate = a.date.compareTo(b.date);
+      return byDate != 0 ? byDate : a.id.compareTo(b.id);
+    });
 }

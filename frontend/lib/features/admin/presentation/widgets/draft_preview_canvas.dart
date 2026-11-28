@@ -298,7 +298,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
     List<ScheduleAssignment> dayAssignments,
   ) {
     final dateString =
-        '$year-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
+        DateTime(year, month, day).toIso8601String().substring(0, 10);
     final isSelected = !widget.isLoading && _selectedDay == day;
 
     return InkWell(
@@ -400,7 +400,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
 
     final day = index - leadingBlanks + 1;
     final dateString =
-        '$year-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
+        DateTime(year, month, day).toIso8601String().substring(0, 10);
     final dayAssignments = assignmentsByDate[dateString] ?? const [];
 
     return _buildDayCell(theme, year, month, day, dayAssignments);
@@ -421,7 +421,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
     }
 
     final selectedDateString =
-        '$year-${month.toString().padLeft(2, '0')}-${_selectedDay.toString().padLeft(2, '0')}';
+        DateTime(year, month, _selectedDay).toIso8601String().substring(0, 10);
     final selectedDayAssignments =
         assignmentsByDate[selectedDateString] ?? const [];
 

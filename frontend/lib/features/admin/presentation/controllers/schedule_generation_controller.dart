@@ -13,13 +13,6 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
   ScheduleGenerationState build() =>
       const ScheduleGenerationState(isLoadingDashboard: true);
 
-  String _extractErrorMessage(Object error) {
-    if (error is ApiException) {
-      return error.message;
-    }
-    return error.toString();
-  }
-
   Future<void> loadActiveDraft({
     required String targetMonth,
     String? departmentId,
@@ -36,7 +29,7 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
     } catch (e) {
       state = state.copyWith(
         status: GenerationStatus.error,
-        errorMessage: _extractErrorMessage(e),
+        errorMessage: extractApiErrorMessage(e),
         clearDraft: true,
       );
     }
@@ -91,7 +84,7 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
     } catch (e) {
       state = state.copyWith(
         status: GenerationStatus.error,
-        errorMessage: _extractErrorMessage(e),
+        errorMessage: extractApiErrorMessage(e),
         clearDraft: true,
       );
     }
@@ -136,7 +129,7 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
     } catch (e) {
       state = state.copyWith(
         status: GenerationStatus.error,
-        errorMessage: _extractErrorMessage(e),
+        errorMessage: extractApiErrorMessage(e),
       );
       return null;
     } finally {
@@ -172,7 +165,7 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
     } catch (e) {
       state = state.copyWith(
         status: GenerationStatus.error,
-        errorMessage: _extractErrorMessage(e),
+        errorMessage: extractApiErrorMessage(e),
       );
     }
   }
@@ -201,7 +194,7 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
     } catch (e) {
       state = state.copyWith(
         status: GenerationStatus.error,
-        errorMessage: _extractErrorMessage(e),
+        errorMessage: extractApiErrorMessage(e),
       );
     } finally {
       state = state.copyWith(isLoadingDashboard: false);
@@ -240,7 +233,7 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
     } catch (e) {
       state = state.copyWith(
         status: GenerationStatus.error,
-        errorMessage: _extractErrorMessage(e),
+        errorMessage: extractApiErrorMessage(e),
       );
     } finally {
       state = state.copyWith(isPublishing: false);
