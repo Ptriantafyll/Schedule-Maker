@@ -29,7 +29,7 @@ Each feature module (`lib/features/<feature>/`) is structured around the **MVVM*
 ```mermaid
 flowchart TB
     subgraph View ["View Layer (presentation/screens & widgets)"]
-        UI["Flutter Screens & Widgets\n(AdminScreen, LoginScreen, AuthGate, DraftPreviewCanvas)"]
+        UI["Flutter Screens & Widgets\n(HomeShell, AdminView, LoginScreen, AuthGate, DraftPreviewCanvas)"]
     end
 
     subgraph ViewModel ["ViewModel Layer (presentation/controllers & state)"]
@@ -117,8 +117,8 @@ The **View** layer consists of declarative Flutter widgets (`ConsumerWidget`, `C
    - **ViewModel State**: Business and screen-level state (`ScheduleGenerationState`, `AuthState`) lives in Riverpod Notifiers.
    - **Ephemeral View State**: Purely visual, widget-local state stays inside `StatefulWidget` / `ConsumerStatefulWidget`:
      - `LoginScreen` and `SignupScreen` manage their own `TextEditingController`s, `GlobalKey<FormState>`, and `_obscurePassword` toggle.
-     - `DraftPreviewCanvas` manages its own `_viewMode` (`CanvasViewMode.calendar` vs. `CanvasViewMode.table`) and `_selectedDay` calendar highlight while receiving the `ScheduleDraft` data and callbacks from `AdminScreen`.
-     - `ExcelUploadDialog` and `GenerationModeDialog` manage modal selection state and return the user's choice (`PlatformFile` or `GenerationMode`) to `AdminScreen`, which then invokes `ScheduleGenerationController`.
+     - `DraftPreviewCanvas` manages its own `_viewMode` (`CanvasViewMode.calendar` vs. `CanvasViewMode.table`) and `_selectedDay` calendar highlight while receiving the `ScheduleDraft` data and callbacks from `AdminView`.
+     - `ExcelUploadDialog` and `GenerationModeDialog` manage modal selection state and return the user's choice (`PlatformFile` or `GenerationMode`) to `AdminView`, which then invokes `ScheduleGenerationController`.
 
 ---
 
@@ -145,6 +145,8 @@ frontend/
 │   │   └── app_theme.dart                              # Material 3 Light and Dark ColorSchemes & ThemeData
 │   │
 │   ├── shared/
+│   │   ├── screens/                                    # Shared top-level navigation shells
+│   │   │   └── home_shell.dart                         # Role-aware 4-tab Scaffold shell (Tabs 0–3)
 │   │   └── widgets/                                    # Cross-feature UI components ("Rule of Two")
 │   │       ├── bottom_nav_bar.dart                     # Role-aware Material 3 NavigationBar
 │   │       └── profile_drawer.dart                     # User profile drawer with role badge & logout action
@@ -198,10 +200,11 @@ frontend/
 │               ├── state/
 │               │   └── schedule_generation_state.dart  # Immutable ScheduleGenerationState & GenerationStatus
 │               ├── screens/
-│               │   └── admin_screen.dart               # Main Admin workspace screen View
+│               │   └── roster_management_screen.dart   # Roster, positions, shifts, teams & invitations screen
 │               └── widgets/
 │                   ├── admin_hero_card.dart            # Target month selector, status badge & generate CTA
 │                   ├── admin_metric_cards.dart         # Responsive (Desktop/Tablet/Mobile) KPI metric cards
+│                   ├── admin_view.dart                 # Tab 3 Admin Schedule Generation workspace View
 │                   ├── draft_preview_canvas.dart       # Calendar/Table toggle, shift dot grid, export & publish bar
 │                   ├── excel_upload_dialog.dart        # Modal dialog for picking .xlsx workbooks
 │                   └── generation_mode_dialog.dart     # Modal dialog choosing Current Roster vs. Excel Upload
@@ -224,10 +227,10 @@ frontend/
 - **Domain Exception Mapping**: Raw `DioException` instances never leak into ViewModels or Views; `_mapDioException()` translates HTTP status codes and socket errors into structured `ApiException` objects (`ApiErrorType.validation`, `unauthorized`, `forbidden`, `notFound`, `server`, `network`, `unknown`).
 
 ### 5.2. Declarative Auth Gate & Skeleton Loading (`lib/features/auth/presentation/widgets/auth_gate.dart`)
-- `AuthGate` wraps the authenticated home screen (`AdminScreen`) at the root of the widget tree.
+- `AuthGate` wraps the authenticated home shell (`HomeShell`) at the root of the widget tree.
 - While `AuthController` is asynchronously restoring the session on startup (`authState.isLoading && !authState.hasValue`), `AuthGate` renders the target screen inside a `Skeletonizer` shimmer wrapper rather than a blank spinner.
 - Similarly, `AdminHeroCard`, `AdminMetricCards`, and `DraftPreviewCanvas` (using a static `_skeletonDraft` placeholder) wrap their layouts in `Skeletonizer(enabled: isLoading)` so layout geometry remains stable during data fetches.
 
 ### 5.3. Testability (`test/`)
 - The `test/` directory mirrors `lib/` 1-to-1.
-- Because repositories and data sources are injected via Riverpod providers, ViewModel tests (`auth_controller_test.dart`, `schedule_generation_controller_test.dart`) and Widget tests (`admin_screen_test.dart`, `login_screen_test.dart`) override `authRepositoryProvider` or `scheduleDraftRepositoryProvider` inside a `ProviderContainer` or `ProviderScope(overrides: [...])` without making real network or secure-storage calls.
+- Because repositories and data sources are injected via Riverpod providers, ViewModel tests (`auth_controller_test.dart`, `schedule_generation_controller_test.dart`) and Widget tests (`home_shell_test.dart`, `admin_view_test.dart`, `login_screen_test.dart`) override `authRepositoryProvider` or `scheduleDraftRepositoryProvider` inside a `ProviderContainer` or `ProviderScope(overrides: [...])` without making real network or secure-storage calls.

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:frontend/features/admin/presentation/screens/admin_screen.dart';
 import 'package:frontend/features/auth/presentation/widgets/auth_gate.dart';
+import 'package:frontend/shared/screens/home_shell.dart';
 import 'package:frontend/theme/app_theme.dart';
 
 void main() {
@@ -22,7 +22,7 @@ class App extends ConsumerWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       home: const AuthGate(
-        home: AdminScreen(),
+        home: HomeShell(),
       ),
     );
   }

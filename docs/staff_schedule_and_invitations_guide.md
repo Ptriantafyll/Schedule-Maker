@@ -6,10 +6,10 @@ Operational and developer guide for the **Doctors Screen (Tab 0 Dashboard & Tab 
 
 ## 1. Role-Aware Navigation Flow
 
-Authentication and entry routing flow through [`main.dart`](../frontend/lib/main.dart) → [`AuthGate`](../frontend/lib/features/auth/presentation/widgets/auth_gate.dart) → [`AdminScreen`](../frontend/lib/features/admin/presentation/screens/admin_screen.dart):
+Authentication and entry routing flow through [`main.dart`](../frontend/lib/main.dart) → [`AuthGate`](../frontend/lib/features/auth/presentation/widgets/auth_gate.dart) → [`HomeShell`](../frontend/lib/shared/screens/home_shell.dart):
 
-1. Unauthenticated users see `LoginScreen` (or `SignupScreen`). Once login succeeds, `AuthGate` transitions to `AdminScreen` (no route push needed).
-2. `AdminScreen.initState()` inspects `currentUserProvider` and chooses the landing tab and data loaders by role:
+1. Unauthenticated users see `LoginScreen` (or `SignupScreen`). Once login succeeds, `AuthGate` transitions to `HomeShell` (no route push needed).
+2. `HomeShell.initState()` inspects `currentUserProvider` and chooses the landing tab and data loaders by role (while [`AdminView`](../frontend/lib/features/admin/presentation/widgets/admin_view.dart) owns Tab 3 draft hydration):
 
 | Role (`UserRole`) | Landing Tab | Bottom Nav Tabs Visible | AppBar Title | Startup Data Loaded |
 | :--- | :--- | :--- | :--- | :--- |
@@ -97,8 +97,9 @@ Implemented in [`requests_placeholder_view.dart`](../frontend/lib/features/sched
   - [`published_schedule_state.dart`](../frontend/lib/features/schedule/presentation/state/published_schedule_state.dart) (`ScheduleFilter`, `filteredAssignments`, `selectedDayAssignments`).
   - [`published_schedule_controller.dart`](../frontend/lib/features/schedule/presentation/controllers/published_schedule_controller.dart).
   - [`published_schedule_view.dart`](../frontend/lib/features/schedule/presentation/widgets/published_schedule_view.dart) & [`requests_placeholder_view.dart`](../frontend/lib/features/schedule/presentation/widgets/requests_placeholder_view.dart).
-- **Shell & Admin (`features/admin/`)**:
-  - [`admin_screen.dart`](../frontend/lib/features/admin/presentation/screens/admin_screen.dart): Role-aware 4-tab shell (`BottomNavBar` + `DashboardView` / `PublishedScheduleView` / `RequestsPlaceholderView` / Admin tab).
+- **Shell & Admin (`shared/` & `features/admin/`)**:
+  - [`home_shell.dart`](../frontend/lib/shared/screens/home_shell.dart): Role-aware 4-tab shell (`BottomNavBar` + `DashboardView` / `PublishedScheduleView` / `RequestsPlaceholderView` / `AdminView`).
+  - [`admin_view.dart`](../frontend/lib/features/admin/presentation/widgets/admin_view.dart): Tab 3 schedule generation, Excel upload/export, and publish control plane.
   - [`roster_management_screen.dart`](../frontend/lib/features/admin/presentation/screens/roster_management_screen.dart) & [`roster_dialogs.dart`](../frontend/lib/features/admin/presentation/widgets/roster_dialogs.dart): Invitation generation, revocation, and user linking UI.
 
 ### Verified Backend Endpoints

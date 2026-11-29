@@ -150,20 +150,11 @@ The Help Desk footer banners (`"Need assistance? Contact the Help Desk (Ext. 442
 
 ---
 
-### BL-006: Split `AdminScreen` into `AppShell` and `AdminView`
+## Completed
 
-**Area:** App Architecture / Navigation Shell  
-**Priority:** Low
+### BL-006: Split `AdminScreen` into `HomeShell` and `AdminView` *(Completed)*
 
-#### Problem
-
-[`frontend/lib/features/admin/presentation/screens/admin_screen.dart`](../lib/features/admin/presentation/screens/admin_screen.dart) currently mixes two responsibilities: the shared 4-tab `Scaffold` + `AppBar` + `ProfileDrawer` + `BottomNavBar` shell used by all roles (`DOCTOR`, `VIEWER`, `DEPARTMENT_ADMIN`, `SUPER_ADMIN`) and the Admin Schedule Generation tab body (`AdminHeroCard`, `DraftPreviewCanvas`, generate/export/publish handlers).
-
-#### Required Work
-
-1. Extract the shared shell (`Scaffold`, `AppBar`, `ProfileDrawer`, `BottomNavBar`, and role-aware tab switching) into `frontend/lib/shared/screens/app_shell.dart` (or `home_shell.dart`) and update `frontend/lib/main.dart` to pass it to `AuthGate`.
-2. Extract the Admin tab body and action handlers into `frontend/lib/features/admin/presentation/widgets/admin_view.dart` so all 4 bottom-nav tabs (`DashboardView`, `PublishedScheduleView`, `RequestsPlaceholderView`, `AdminView`) sit symmetrically inside the shared shell.
-3. Update `admin_screen_test.dart` (renamed to `app_shell_test.dart`) and verify `flutter analyze` and `flutter test -j 1` pass cleanly.
+Replaced legacy `admin_screen.dart` / `admin_screen_test.dart` with [`HomeShell`](../lib/shared/screens/home_shell.dart) (`home_shell_test.dart`) and [`AdminView`](../lib/features/admin/presentation/widgets/admin_view.dart) (`admin_view_test.dart`). See [`docs/home_shell_refactor_plan.md`](../../docs/home_shell_refactor_plan.md).
 
 
 

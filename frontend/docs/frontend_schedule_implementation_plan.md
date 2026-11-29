@@ -9,9 +9,10 @@ This is **step 3** of the [frontend roadmap](frontend_implementation_roadmap.md)
 - **Department admin:** view published schedules here; draft preparation/publication belong to the [admin plan](frontend_admin_implementation_plan.md).
 - **Super admin:** no department scope and no departmental schedule destination.
 
-The current `GET /api/v1/shifts/assignments` returns **all active assignments** in a department, without a month filter or publication status. It returns assignment IDs, `doctor_id`, `shift_id`, and a date; `GET /api/v1/doctors/roster`, `/shifts/`, and `/positions/` can supply display labels. There is no registered `/api/v1/schedule` reader, draft/published marker, generate, or export route. Evidence: `backend\src\shift\routes.py`, `backend\src\shift\schemas.py`, `backend\src\shift\repository.py`, `backend\src\main.py`. Older backend planning docs describe **proposed**, not mounted, endpoints.
-
-**Blocking backend prerequisite:** Publish a department/month schedule explicitly, keep drafts inaccessible to doctors/viewers **in the server query/authorization layer**, and provide a bounded published-schedule read for a selected month. Admins need separately authorized draft access and a publish action. Decide how revisions of an already published month become visible before wiring live UI. A client-side filter or a nonempty assignment list does not establish publication.
+The published schedule is stored in the relational **`ShiftAssignment`** table (populated atomically when a Department Admin calls `POST /api/v1/schedules/{draft_id}/publish`). To serve the published schedule cleanly to `DOCTOR`, `VIEWER`, and `DEPARTMENT_ADMIN` users:
+- Upgrade `GET /api/v1/shifts/assignments` to accept `target_month: Optional[str] = Query(None)` (`YYYY-MM`, closing `BL-014`) and join `Doctor`, `Shift`, and `Position` (filtering only `not_(ShiftAssignment.is_deleted)` and `Position.department_id == department_id` so historical published assignments remain intact even if roster records are later soft-deleted), returning enriched `ShiftAssignmentRead` items with `doctor_id`, `doctor_name`, `shift_id`, `shift_name`, `position_id`, `position_name`, and `date`.
+- Expose the department's published months (`GET /api/v1/shifts/published-months`) from active `ShiftAssignment` rows.
+- Lock `GET /api/v1/schedules/draft` to `require_department_admin` so doctors and viewers never access raw solver `ScheduleDraft` rows. See [staff_schedule_and_invitations_guide.md](../../docs/staff_schedule_and_invitations_guide.md) for the implemented architecture, role flows, and screen usage guide.
 
 ## 2. MVVM ownership and suggested widgets
 
