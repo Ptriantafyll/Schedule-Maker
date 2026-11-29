@@ -115,9 +115,14 @@ class _RosterFormDialogState extends State<_RosterFormDialog> {
 }
 
 class PositionFormResult {
-  const PositionFormResult({required this.name, required this.dutyDays});
+  const PositionFormResult({
+    required this.name,
+    required this.dutyDays,
+    this.eligibleDoctorIds = const [],
+  });
   final String name;
   final List<int> dutyDays;
+  final List<String> eligibleDoctorIds;
 }
 
 class ShiftFormResult {
@@ -207,6 +212,9 @@ Future<String?> showRosterTeamDialog(
 Future<PositionFormResult?> showRosterPositionDialog(
   BuildContext context, {
   RosterPosition? initialPosition,
+  List<RosterDoctor> doctors = const [],
+  List<RosterTeam> teams = const [],
+  Future<bool> Function(String doctorId, bool isEligible)? onToggleDoctor,
 }) {
   final formKey = GlobalKey<FormState>();
   final nameController = TextEditingController(
@@ -216,6 +224,11 @@ Future<PositionFormResult?> showRosterPositionDialog(
     ...(initialPosition?.dutyDays ?? const <int>[]).where(
       (d) => d >= 0 && d < kWeekdayLabels.length,
     ),
+  };
+  final selectedDoctorIds = <String>{
+    if (initialPosition != null)
+      for (final doc in doctors)
+        if (doc.positionIds.contains(initialPosition.id)) doc.id,
   };
   var showDaysError = false;
 
@@ -240,6 +253,7 @@ Future<PositionFormResult?> showRosterPositionDialog(
                 PositionFormResult(
                   name: nameController.text.trim(),
                   dutyDays: sorted,
+                  eligibleDoctorIds: selectedDoctorIds.toList(),
                 ),
               );
             }
@@ -305,12 +319,143 @@ Future<PositionFormResult?> showRosterPositionDialog(
                   style: TextStyle(color: scheme.error, fontSize: 12),
                 ),
               ],
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final updated = await showDialog<List<String>>(
+                    context: context,
+                    builder: (_) => _EligibleDoctorsDialog(
+                      doctors: doctors,
+                      teams: teams,
+                      initialSelectedIds: selectedDoctorIds,
+                      onToggleDoctor: onToggleDoctor,
+                    ),
+                  );
+                  if (updated != null && context.mounted) {
+                    setState(() {
+                      selectedDoctorIds
+                        ..clear()
+                        ..addAll(updated);
+                    });
+                  }
+                },
+                icon: const Icon(Icons.people_outline, size: 18),
+                label: const Text('Edit Eligible Doctors'),
+              ),
             ],
           ),
         );
       },
     ),
   );
+}
+
+class _EligibleDoctorsDialog extends StatefulWidget {
+  const _EligibleDoctorsDialog({
+    required this.doctors,
+    required this.teams,
+    required this.initialSelectedIds,
+    this.onToggleDoctor,
+  });
+
+  final List<RosterDoctor> doctors;
+  final List<RosterTeam> teams;
+  final Set<String> initialSelectedIds;
+  final Future<bool> Function(String doctorId, bool isEligible)? onToggleDoctor;
+
+  @override
+  State<_EligibleDoctorsDialog> createState() => _EligibleDoctorsDialogState();
+}
+
+class _EligibleDoctorsDialogState extends State<_EligibleDoctorsDialog> {
+  final _scrollController = ScrollController();
+  late final Set<String> _selectedIds = {...widget.initialSelectedIds};
+  final _pendingIds = <String>{};
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleDoctor(RosterDoctor doc, bool selected) async {
+    final onToggle = widget.onToggleDoctor;
+    if (onToggle == null) {
+      setState(() {
+        if (selected) {
+          _selectedIds.add(doc.id);
+        } else {
+          _selectedIds.remove(doc.id);
+        }
+      });
+      return;
+    }
+
+    setState(() => _pendingIds.add(doc.id));
+    try {
+      final ok = await onToggle(doc.id, selected);
+      if (ok && mounted) {
+        setState(() {
+          if (selected) {
+            _selectedIds.add(doc.id);
+          } else {
+            _selectedIds.remove(doc.id);
+          }
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _pendingIds.remove(doc.id));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final teamNames = {for (final team in widget.teams) team.id: team.name};
+    return AlertDialog(
+      title: const Text('Eligible Doctors'),
+      content: SizedBox(
+        width: 400,
+        child: widget.doctors.isEmpty
+            ? const Text('No doctors in roster yet.')
+            : ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: Scrollbar(
+                  controller: _scrollController,
+                  thumbVisibility: true,
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    shrinkWrap: true,
+                    itemCount: widget.doctors.length,
+                    itemBuilder: (context, index) {
+                      final doc = widget.doctors[index];
+                      final teamName = doc.teamId == null
+                          ? null
+                          : teamNames[doc.teamId!];
+                      return CheckboxListTile(
+                        value: _selectedIds.contains(doc.id),
+                        title: Text(doc.name),
+                        subtitle: teamName != null ? Text(teamName) : null,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        onChanged: _pendingIds.contains(doc.id)
+                            ? null
+                            : (checked) =>
+                                  _toggleDoctor(doc, checked ?? false),
+                      );
+                    },
+                  ),
+                ),
+              ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_selectedIds.toList()),
+          child: const Text('Done'),
+        ),
+      ],
+    );
+  }
 }
 
 Future<ShiftFormResult?> showRosterShiftDialog(

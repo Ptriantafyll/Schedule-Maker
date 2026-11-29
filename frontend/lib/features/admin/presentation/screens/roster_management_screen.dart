@@ -67,17 +67,28 @@ class _RosterManagementScreenState
   }
 
   Future<void> _handleAddOrEditPosition({RosterPosition? existing}) async {
+    final state = ref.read(rosterManagementControllerProvider);
+    final notifier = ref.read(rosterManagementControllerProvider.notifier);
     final result = await showRosterPositionDialog(
       context,
       initialPosition: existing,
+      doctors: state.doctors,
+      teams: state.teams,
+      onToggleDoctor: existing == null
+          ? null
+          : (doctorId, isEligible) => notifier.setDoctorPositionEligibility(
+              doctorId: doctorId,
+              positionId: existing.id,
+              isEligible: isEligible,
+            ),
     );
     if (result == null || !mounted) return;
 
-    final notifier = ref.read(rosterManagementControllerProvider.notifier);
     final ok = existing == null
         ? await notifier.createPosition(
             name: result.name,
             dutyDays: result.dutyDays,
+            eligibleDoctorIds: result.eligibleDoctorIds,
           )
         : await notifier.updatePosition(
             positionId: existing.id,

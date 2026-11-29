@@ -85,9 +85,63 @@ class RosterManagementController extends Notifier<RosterManagementState> {
   Future<bool> createPosition({
     required String name,
     required List<int> dutyDays,
+    List<String> eligibleDoctorIds = const [],
   }) => _mutate((repo) async {
     final created = await repo.createPosition(name: name, dutyDays: dutyDays);
-    state = state.copyWith(positions: [...state.positions, created]);
+    final assignedDoctors = <String>{};
+    try {
+      for (final docId in eligibleDoctorIds) {
+        await repo.assignPositionToDoctor(
+          doctorId: docId,
+          positionId: created.id,
+        );
+        assignedDoctors.add(docId);
+      }
+    } finally {
+      state = state.copyWith(
+        positions: [...state.positions, created],
+        doctors: [
+          for (final doc in state.doctors)
+            assignedDoctors.contains(doc.id) &&
+                    !doc.positionIds.contains(created.id)
+                ? doc.copyWith(positionIds: [...doc.positionIds, created.id])
+                : doc,
+        ],
+      );
+    }
+  });
+
+  Future<bool> setDoctorPositionEligibility({
+    required String doctorId,
+    required String positionId,
+    required bool isEligible,
+  }) => _mutate((repo) async {
+    if (isEligible) {
+      await repo.assignPositionToDoctor(
+        doctorId: doctorId,
+        positionId: positionId,
+      );
+    } else {
+      await repo.removePositionFromDoctor(
+        doctorId: doctorId,
+        positionId: positionId,
+      );
+    }
+    state = state.copyWith(
+      doctors: [
+        for (final doc in state.doctors)
+          if (doc.id == doctorId)
+            doc.copyWith(
+              positionIds: isEligible
+                  ? (doc.positionIds.contains(positionId)
+                        ? doc.positionIds
+                        : [...doc.positionIds, positionId])
+                  : doc.positionIds.where((id) => id != positionId).toList(),
+            )
+          else
+            doc,
+      ],
+    );
   });
 
   Future<bool> updatePosition({

@@ -175,10 +175,18 @@ void main() {
       tester.getSize(find.widgetWithText(InkWell, 'Fri')),
     );
     await tester.tap(find.widgetWithText(InkWell, 'Mon'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Edit Eligible Doctors'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Dr. Elena'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
 
-    expect(find.text('ICU'), findsOneWidget);
+    expect(find.text('ICU'), findsWidgets);
+    expect(fakeRepo.assignedPositionIds, contains('pos-new'));
   });
 
   testWidgets('adds a shift inside a position card via AlertDialog', (
@@ -354,10 +362,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Late Night'), findsNothing);
 
-      // Edit Position
+      // Edit Position & toggle eligible doctors
       await tester.tap(find.byTooltip('Edit ER'));
       await tester.pumpAndSettle();
       expect(find.text('Edit Position'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Edit Eligible Doctors'));
+      await tester.pumpAndSettle();
+      expect(find.text('Eligible Doctors'), findsOneWidget);
+      expect(find.text('Team Alpha'), findsWidgets);
+
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Dr. Panos'));
+      await tester.pumpAndSettle();
+      expect(fakeRepo.removedPositionIds, contains('pos-1'));
+
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Dr. Elena'));
+      await tester.pumpAndSettle();
+      expect(fakeRepo.assignedPositionIds, contains('pos-1'));
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+      await tester.pumpAndSettle();
+
       await tester.enterText(find.byType(TextFormField).first, 'ER Main');
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pumpAndSettle();

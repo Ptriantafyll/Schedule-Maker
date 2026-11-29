@@ -1,6 +1,7 @@
 """Unit tests for the schedule service layer."""
 
 import io
+import logging
 import uuid
 import datetime
 import openpyxl
@@ -140,8 +141,8 @@ def test_generate_schedule_soft_deleted_department_raises_error(session):
         )
 
 
-def test_generate_schedule_infeasible_constraints_raises_error(session):
-    """Verify that impossible constraints (e.g. 1 doctor for 30 shifts) raises ValueError."""
+def test_generate_schedule_infeasible_constraints_raises_error(session, caplog):
+    """Verify impossible constraints raise ValueError and emit capacity & infeasible logs."""
     dept = DepartmentModel(name="Understaffed Dept", code="UNDER")
     session.add(dept)
     session.commit()
@@ -153,14 +154,27 @@ def test_generate_schedule_infeasible_constraints_raises_error(session):
     ]
     file_bytes = _create_test_workbook_bytes(doctor_rows)
 
-    with pytest.raises(ValueError, match="infeasible"):
-        generate_schedule_from_excel(
-            session=session,
-            file_bytes=file_bytes,
-            department_id=dept.id,
-            target_month="2026-11",
-            source_filename="impossible.xlsx",
-        )
+    scheduler_logger = logging.getLogger("src.scheduler")
+    scheduler_logger.addHandler(caplog.handler)
+    try:
+        with caplog.at_level(logging.INFO, logger="src.scheduler"):
+            with pytest.raises(ValueError, match="infeasible"):
+                generate_schedule_from_excel(
+                    session=session,
+                    file_bytes=file_bytes,
+                    department_id=dept.id,
+                    target_month="2026-11",
+                    source_filename="impossible.xlsx",
+                )
+    finally:
+        scheduler_logger.removeHandler(caplog.handler)
+
+    messages = "\n".join(r.getMessage() for r in caplog.records)
+    assert "Understaffed Dept" in messages
+    assert "eligible doctors" in messages
+    assert "INFEASIBLE" in messages
+    assert "doctors=1" in messages
+    assert "total_shifts_needed=30" in messages
 
 
 def test_generate_schedule_corrupted_excel_file_raises_error(session):

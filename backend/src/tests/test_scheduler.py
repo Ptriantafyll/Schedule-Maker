@@ -5,6 +5,8 @@ Unit tests for ShiftScheduler constraints and date calculations.
 """
 
 import datetime
+import os
+import time
 from ortools.sat.python import cp_model
 from src.scheduler import ShiftScheduler
 from src.models import Department, Team, Doctor, Position, Shift, ScheduleConfig
@@ -503,6 +505,56 @@ def test_balance_full_weekends_off():
         "Balance constraint did not add any penalties"
 
 
+def test_weekend_off_vars_reflect_actual_free_weekends():
+    """Verifies weekend_off_vars equal 1 iff both Sat and Sun are free (no false-zero loophole)."""
+    doctors = [
+        Doctor(
+            name="Dr. A",
+            email="a@test.com",
+            unavailability={
+                datetime.date(2026, 4, 4), datetime.date(2026, 4, 5),
+                datetime.date(2026, 4, 11), datetime.date(2026, 4, 12),
+                datetime.date(2026, 4, 18), datetime.date(2026, 4, 19),
+            },
+        ),
+        *[Doctor(name=f"Dr. {c}", email=f"{c}@test.com") for c in "BCDEF"],
+    ]
+    team = Team(name="Team 1", doctors=doctors)
+    shift = Shift(name="Night", doctors_per_shift=1)
+    position = Position(name="ER", shifts=[shift])
+    department = Department(name="Test", teams=[team], positions=[position])
+
+    scheduler, solver = _build_and_solve(
+        department=department,
+        month=4,
+        year=2026,
+        constraint_names=[
+            "_add_hard_constraint_no_consecutive_shifts",
+            "_add_hard_constraint_doctors_per_shift",
+            "_add_hard_constraint_one_full_weekend_off_per_doctor",
+            "_add_soft_constraint_balance_full_weekends_off",
+        ],
+    )
+
+    weekends = scheduler._get_weekends()
+    for doctor in department.doctors:
+        for weekend_idx, (_, sat, sun) in enumerate(weekends):
+            sat_worked = any(
+                solver.Value(v)
+                for v in scheduler._get_assignment_vars_for(day_index=sat, doctor=doctor)
+            )
+            sun_worked = any(
+                solver.Value(v)
+                for v in scheduler._get_assignment_vars_for(day_index=sun, doctor=doctor)
+            )
+            expected_off = 0 if (sat_worked or sun_worked) else 1
+            actual_var = scheduler.weekend_off_vars[doctor][weekend_idx]
+            assert solver.Value(actual_var) == expected_off, (
+                f"{doctor.name} weekend {weekend_idx}: expected weekend_off={expected_off}, "
+                f"got {solver.Value(actual_var)}"
+            )
+
+
 def test_balance_saturday_sunday_duties():
     """Verifies Saturday vs Sunday duty balance is at most 2 with the balance constraint."""
     # April 2026 weekends (Fri-Sat-Sun): Apr 3-5, 10-12, 17-19, 24-26
@@ -608,6 +660,30 @@ def test_penalize_short_gaps_between_duties():
         "Constraint did not add any penalties"
 
 
+def test_penalize_every_other_day_avoids_gap_patterns():
+    """Verifies every-other-day penalty eliminates 2-day gaps when capacity permits."""
+    doctors = [
+        Doctor(name=f"Dr. {c}", email=f"{c}@test.com")
+        for c in "ABCDEF"
+    ]
+    team = Team(name="Team 1", doctors=doctors)
+    shift = Shift(name="Night", doctors_per_shift=1)
+    position = Position(name="ER", shifts=[shift])
+    department = Department(name="Test", teams=[team], positions=[position])
+
+    scheduler, solver = _build_and_solve(
+        department=department,
+        constraint_names=[
+            "_add_hard_constraint_no_consecutive_shifts",
+            "_add_hard_constraint_doctors_per_shift",
+            "_add_soft_constraint_penalize_every_other_day_on_duty",
+        ],
+    )
+
+    for doctor in doctors:
+        assert count_gap_patterns(doctor, 2, scheduler, solver) == 0
+
+
 def test_create_schedule_honors_solver_time_limit():
     """Verifies that ShiftScheduler.create_schedule applies the configured time limit."""
     doctors = [Doctor(name=f"Dr {i}", email=f"dr{i}@test.com") for i in range(5)]
@@ -699,3 +775,48 @@ def test_public_holidays_balanced_across_doctors():
                 for var in scheduler._get_assignment_vars_for(doctor=doctor, day_index=day_index)
             )
         assert total_weekend_assignments == 2, f"{doctor.name} should have exactly 2 weekend/holiday duties"
+
+
+def test_create_schedule_configures_workers_and_gap_limit():
+    """Verifies create_schedule caps search workers to host CPUs, sets gap limit, and defaults to 120s."""
+    assert ScheduleConfig().solver_time_limit == 120
+
+    department = _make_test_department()
+    scheduler = ShiftScheduler(department=department)
+    status = scheduler.create_schedule(month=4, year=2026)
+
+    assert status in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+    assert scheduler.solver.parameters.num_search_workers == min(os.cpu_count() or 4, 8)
+    assert scheduler.solver.parameters.relative_gap_limit == 0.02
+
+
+def test_create_schedule_large_roster_stops_early_after_plateau():
+    """Verifies 24-doctor 2-position monthly solve stops after plateau instead of exhausting time limit."""
+    doctors = [Doctor(name=f"Dr. {i}", email=f"dr{i}@test.com") for i in range(24)]
+    teams = [Team(name=f"Team {t}", doctors=doctors[t * 4:(t + 1) * 4]) for t in range(6)]
+    em_pos = Position(
+        name="Emergency",
+        shifts=[Shift(name="Emergency", doctors_per_shift=2, grants_day_off=True)],
+        duty_days={1, 3, 5},
+        eligible_doctors=doctors,
+    )
+    icu_pos = Position(
+        name="ICU",
+        shifts=[Shift(name="ICU", doctors_per_shift=2, grants_day_off=True)],
+        duty_days={0, 1, 2, 3, 4, 5, 6},
+        eligible_doctors=doctors,
+    )
+    department = Department(
+        name="Large Dept",
+        positions=[em_pos, icu_pos],
+        teams=teams,
+        config=ScheduleConfig(solver_time_limit=60),
+    )
+
+    scheduler = ShiftScheduler(department=department, country_code="GR")
+    started = time.perf_counter()
+    status = scheduler.create_schedule(month=1, year=2027)
+    elapsed = time.perf_counter() - started
+
+    assert status in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+    assert elapsed < 40.0, f"Expected plateau stop well below 60s limit, took {elapsed:.2f}s"

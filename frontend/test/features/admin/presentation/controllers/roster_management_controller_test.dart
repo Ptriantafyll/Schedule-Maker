@@ -519,8 +519,30 @@ void main() {
     await notifier.loadRoster();
 
     expect(
-      await notifier.createPosition(name: 'ICU', dutyDays: [1, 3]),
+      await notifier.createPosition(
+        name: 'ICU',
+        dutyDays: [1, 3],
+        eligibleDoctorIds: ['doc-1'],
+      ),
       isTrue,
+    );
+    expect(fakeRepo.assignedPositionIds, contains('pos-new'));
+    expect(
+      container.read(rosterManagementControllerProvider).doctors.single.positionIds,
+      contains('pos-new'),
+    );
+    expect(
+      await notifier.setDoctorPositionEligibility(
+        doctorId: 'doc-1',
+        positionId: 'pos-new',
+        isEligible: false,
+      ),
+      isTrue,
+    );
+    expect(fakeRepo.removedPositionIds, contains('pos-new'));
+    expect(
+      container.read(rosterManagementControllerProvider).doctors.single.positionIds,
+      ['pos-1'],
     );
     expect(
       await notifier.createShift(
