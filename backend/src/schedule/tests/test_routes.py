@@ -1293,3 +1293,49 @@ def test_get_active_generation_job_route_returns_active_or_null(
     assert active_resp.status_code == 200
     assert active_resp.json()["id"] == str(job.id)
 
+
+def test_lifespan_skips_stale_job_cleanup_on_real_engine_when_session_overridden(monkeypatch):
+    """Verify TestClient/overridden get_session does not touch default disk engine on startup."""
+    from fastapi.testclient import TestClient
+    from src.db.connection import get_session
+    from src.main import app
+
+    called = False
+
+    def _spy_fail_stale(_session):
+        nonlocal called
+        called = True
+        return 0
+
+    monkeypatch.setattr("src.main.init_db", lambda: None)
+    monkeypatch.setattr("src.main.fail_stale_generation_jobs", _spy_fail_stale)
+    app.dependency_overrides[get_session] = lambda: iter([])
+    try:
+        with TestClient(app):
+            pass
+    finally:
+        app.dependency_overrides.clear()
+
+    assert called is False
+
+
+def test_lifespan_skips_stale_job_cleanup_under_pytest_even_without_session_override(monkeypatch):
+    """Verify TestClient running under pytest never mutates the real disk DB on startup."""
+    from fastapi.testclient import TestClient
+    from src.main import app
+
+    called = False
+
+    def _spy_fail_stale(_session):
+        nonlocal called
+        called = True
+        return 0
+
+    monkeypatch.setattr("src.main.init_db", lambda: None)
+    monkeypatch.setattr("src.main.fail_stale_generation_jobs", _spy_fail_stale)
+    app.dependency_overrides.clear()
+    with TestClient(app):
+        pass
+
+    assert called is False
+

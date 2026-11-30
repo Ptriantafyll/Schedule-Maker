@@ -160,54 +160,62 @@ class _MonthHeaderCard extends StatelessWidget {
                       : () => onMonthSelected(prevMonth),
                 ),
                 if (publishedMonths.length > 1)
-                  PopupMenuButton<String>(
-                    tooltip: 'Select published month',
-                    initialValue: selectedMonth,
-                    onSelected: onMonthSelected,
-                    itemBuilder: (_) => [
-                      for (final month in publishedMonths)
-                        PopupMenuItem<String>(
-                          value: month,
-                          child: Row(
-                            children: [
-                              Text(month),
-                              if (month == selectedMonth) ...[
-                                const Spacer(),
-                                const Icon(Icons.check, size: 18),
+                  Flexible(
+                    child: PopupMenuButton<String>(
+                      tooltip: 'Select published month',
+                      initialValue: selectedMonth,
+                      onSelected: onMonthSelected,
+                      itemBuilder: (_) => [
+                        for (final month in publishedMonths)
+                          PopupMenuItem<String>(
+                            value: month,
+                            child: Row(
+                              children: [
+                                Text(month),
+                                if (month == selectedMonth) ...[
+                                  const Spacer(),
+                                  const Icon(Icons.check, size: 18),
+                                ],
                               ],
-                            ],
-                          ),
-                        ),
-                    ],
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            displayMonth,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.arrow_drop_down),
-                        ],
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                displayMonth,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.arrow_drop_down),
+                          ],
+                        ),
                       ),
                     ),
                   )
                 else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      displayMonth,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        displayMonth,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.onSurface,
+                        ),
                       ),
                     ),
                   ),
@@ -381,7 +389,10 @@ class _CalendarCard extends StatelessWidget {
                                   : colorScheme.onSurface,
                             ),
                           ),
-                          _DayShiftDots(count: count),
+                          _DayShiftDots(
+                            dateString: dateString,
+                            count: count,
+                          ),
                         ],
                       ),
                     ),
@@ -462,41 +473,30 @@ class _WeekdayHeader extends StatelessWidget {
 }
 
 class _DayShiftDots extends StatelessWidget {
-  const _DayShiftDots({required this.count});
+  const _DayShiftDots({required this.dateString, required this.count});
 
+  final String dateString;
   final int count;
 
   @override
   Widget build(BuildContext context) {
-    if (count == 0) return const SizedBox(height: 10);
+    if (count == 0) return const SizedBox(height: 8);
 
-    final colorScheme = Theme.of(context).colorScheme;
-    final visibleDots = count > 3 ? 3 : count;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 2,
+      runSpacing: 2,
       children: [
-        for (var i = 0; i < visibleDots; i++)
+        for (var i = 0; i < count; i++)
           Container(
-            margin: const EdgeInsets.symmetric(horizontal: 1),
+            key: ValueKey('pub_shift_dot_${dateString}_$i'),
             width: 6,
             height: 6,
-            decoration: BoxDecoration(
-              color: colorScheme.secondary,
+            decoration: const BoxDecoration(
+              color: Colors.green,
               shape: BoxShape.circle,
             ),
           ),
-        if (count > 3) ...[
-          const SizedBox(width: 2),
-          Text(
-            '+${count - 3}',
-            style: TextStyle(
-              fontSize: 9,
-              fontWeight: FontWeight.w600,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
       ],
     );
   }

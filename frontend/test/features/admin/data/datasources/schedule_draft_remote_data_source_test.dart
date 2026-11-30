@@ -636,6 +636,29 @@ void main() {
       expect(result.draft?.assignments.first.doctorEmail, equals(''));
     });
 
+    test('getGenerationJob treats timezone-less SQLite timestamps as UTC', () async {
+      final naiveTimestampPayload = Map<String, dynamic>.from(sampleJobPayload)
+        ..['status'] = 'running'
+        ..['created_at'] = '2026-11-30T20:00:00.000000'
+        ..['started_at'] = '2026-11-30T20:00:01.000000';
+
+      fakeApiClient.responseToReturn = Response<Map<String, dynamic>>(
+        requestOptions: RequestOptions(path: '/api/v1/schedules/jobs/job-uuid-1'),
+        statusCode: 200,
+        data: naiveTimestampPayload,
+      );
+
+      final result = await dataSource.getGenerationJob(jobId: 'job-uuid-1');
+      expect(
+        result.startedAt?.toUtc(),
+        equals(DateTime.utc(2026, 11, 30, 20, 0, 1)),
+      );
+      expect(
+        result.createdAt.toUtc(),
+        equals(DateTime.utc(2026, 11, 30, 20, 0, 0)),
+      );
+    });
+
     test('getActiveGenerationJob returns active job or null when empty', () async {
       fakeApiClient.responseToReturn = Response<dynamic>(
         requestOptions: RequestOptions(path: '/api/v1/schedules/jobs/active'),

@@ -107,12 +107,30 @@ void main() {
     testWidgets('shows All Shifts / My Shifts toggle for doctor and filters day & list views', (
       tester,
     ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final denseDayAssignments = [
+        ...sampleAssignments,
+        for (var i = 3; i <= 5; i++)
+          PublishedAssignment(
+            id: 'a-$i',
+            doctorId: 'doc-$i',
+            shiftId: 's-$i',
+            date: '2026-11-14',
+            doctorName: 'Dr. Extra $i',
+            positionId: 'p-1',
+            positionName: 'Emergency',
+            shiftName: 'Night',
+          ),
+      ];
       final controller = _StubPublishedScheduleController(
-        const PublishedScheduleState(
-          publishedMonths: ['2026-11', '2026-10'],
+        PublishedScheduleState(
+          publishedMonths: const ['2026-11', '2026-10'],
           selectedMonth: '2026-11',
           isMonthPublished: true,
-          assignments: sampleAssignments,
+          assignments: denseDayAssignments,
           selectedDay: 14,
           currentDoctorId: 'doc-1',
         ),
@@ -129,6 +147,10 @@ void main() {
       expect(find.text('My Shifts'), findsOneWidget);
       expect(find.text('Shifts on 2026-11-14'), findsOneWidget);
       expect(find.text('Dr. Bob'), findsAtLeastNWidgets(1));
+      expect(
+        find.byKey(const ValueKey('pub_shift_dot_2026-11-14_3')),
+        findsOneWidget,
+      );
 
       // Switch to My Shifts: Dr. Bob disappears from day 14 & list
       await tester.tap(find.text('My Shifts'));

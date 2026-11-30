@@ -1510,3 +1510,46 @@ def test_fail_stale_generation_jobs_marks_orphaned_jobs_failed(session):
     assert updated is not None
     assert updated.status == "failed"
     assert updated.error_message is not None
+
+
+def test_run_generation_job_clears_error_message_on_success(session):
+    """Verify completing a generation job clears any stale error_message."""
+    from src.schedule import service as schedule_service
+    from src.schedule.models import ScheduleDraft, ScheduleGenerationJob
+
+    dept = department_repository.create_department(
+        session, DepartmentCreate(name="Clear Error Dept", code="CLRERR")
+    )
+    job = ScheduleGenerationJob(
+        department_id=dept.id,
+        target_month="2026-11",
+        mode="roster",
+        source_filename="Current Department Roster",
+        status="pending",
+        error_message="Server restarted while schedule generation was in progress.",
+    )
+    schedule_repository.create_generation_job(session, job)
+
+    def _fake_work(worker_session):
+        draft = ScheduleDraft(
+            department_id=dept.id,
+            target_month="2026-11",
+            source_filename="Current Department Roster",
+            status="draft",
+            solver_status="OPTIMAL",
+            total_duties=0,
+        )
+        worker_session.add(draft)
+        worker_session.commit()
+        worker_session.refresh(draft)
+        return draft
+
+    schedule_service._run_generation_job(job.id, session.get_bind(), _fake_work)
+
+    session.expire_all()
+    updated = schedule_repository.get_generation_job_by_id(session, job.id)
+    assert updated is not None
+    assert updated.status == "succeeded"
+    assert updated.draft_id is not None
+    assert updated.error_message is None
+

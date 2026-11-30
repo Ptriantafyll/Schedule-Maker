@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 import 'package:frontend/core/network/api_exception.dart';
 import 'package:frontend/features/admin/data/repositories/roster_repository.dart';
 import 'package:frontend/features/admin/domain/models/department_doctor_user.dart';
@@ -18,12 +21,24 @@ import 'package:frontend/features/auth/domain/models/user_role.dart';
 
 import '../controllers/roster_management_controller_test.dart';
 
+class _GatedFakeRosterRepository extends FakeRosterRepository {
+  _GatedFakeRosterRepository(this.gate);
+
+  final Completer<void> gate;
+
+  @override
+  Future<List<RosterTeam>> fetchTeams() async {
+    await gate.future;
+    return super.fetchTeams();
+  }
+}
+
 void main() {
   late FakeRosterRepository fakeRepo;
 
-  Widget buildScreen() {
+  Widget buildScreen([RosterRepository? repo]) {
     return ProviderScope(
-      overrides: [rosterRepositoryProvider.overrideWithValue(fakeRepo)],
+      overrides: [rosterRepositoryProvider.overrideWithValue(repo ?? fakeRepo)],
       child: const MaterialApp(home: RosterManagementScreen()),
     );
   }
@@ -90,8 +105,27 @@ void main() {
   testWidgets(
     'renders Doctors, Positions & Shifts, and Teams as horizontally scrollable sections',
     (tester) async {
-      await tester.pumpWidget(buildScreen());
+      final loadGate = Completer<void>();
+      final gatedRepo = _GatedFakeRosterRepository(loadGate)
+        ..teamsToReturn = fakeRepo.teamsToReturn
+        ..positionsToReturn = fakeRepo.positionsToReturn
+        ..shiftsToReturn = fakeRepo.shiftsToReturn
+        ..doctorsToReturn = fakeRepo.doctorsToReturn
+        ..unavailabilitiesToReturn = fakeRepo.unavailabilitiesToReturn
+        ..preAssignmentsToReturn = fakeRepo.preAssignmentsToReturn;
+
+      await tester.pumpWidget(buildScreen(gatedRepo));
+      await tester.pump();
+
+      final skeletonFinder = find.byWidgetPredicate((w) => w is Skeletonizer);
+      expect(skeletonFinder, findsOneWidget);
+      expect(tester.widget<Skeletonizer>(skeletonFinder).enabled, isTrue);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      loadGate.complete();
       await tester.pumpAndSettle();
+
+      expect(tester.widget<Skeletonizer>(skeletonFinder).enabled, isFalse);
 
       // Doctor card details
       expect(find.text('Dr. Panos'), findsOneWidget);

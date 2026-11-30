@@ -57,6 +57,7 @@ def client_fixture(session, monkeypatch):
 
         app.dependency_overrides[get_session] = override_get_session
         monkeypatch.setattr("src.main.init_db", lambda: None)
+        monkeypatch.setattr("src.main.fail_stale_generation_jobs", lambda _session: 0)
 
         with TestClient(app) as test_client:
             yield test_client

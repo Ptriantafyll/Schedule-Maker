@@ -41,8 +41,14 @@ class ScheduleGenerationJobDto {
         ? ScheduleDraftDto.fromJson(rawDraft)
         : null;
 
-    DateTime? parseOptDate(Object? raw) =>
-        raw is String ? DateTime.parse(raw) : null;
+    DateTime? parseOptDate(Object? raw) {
+      if (raw is! String || raw.isEmpty) return null;
+      final hasZone =
+          raw.endsWith('Z') ||
+          raw.endsWith('z') ||
+          RegExp(r'[+-]\d{2}:?\d{2}$').hasMatch(raw);
+      return DateTime.parse(hasZone ? raw : '${raw}Z');
+    }
 
     return ScheduleGenerationJobDto(
       id: id,

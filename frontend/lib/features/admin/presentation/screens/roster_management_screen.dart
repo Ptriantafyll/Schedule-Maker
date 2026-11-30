@@ -8,6 +8,7 @@ import 'package:frontend/features/admin/domain/models/roster_team.dart';
 import 'package:frontend/features/admin/domain/models/staff_invitation.dart';
 import 'package:frontend/features/admin/presentation/controllers/roster_management_controller.dart';
 import 'package:frontend/features/admin/presentation/widgets/roster_dialogs.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 class RosterManagementScreen extends ConsumerStatefulWidget {
   const RosterManagementScreen({super.key});
@@ -19,6 +20,45 @@ class RosterManagementScreen extends ConsumerStatefulWidget {
 
 class _RosterManagementScreenState
     extends ConsumerState<RosterManagementScreen> {
+  static const _skeletonState = RosterManagementState(
+    teams: [
+      RosterTeam(id: 'sk-team', name: 'Cardiology Alpha', departmentId: 'sk'),
+    ],
+    positions: [
+      RosterPosition(
+        id: 'sk-pos',
+        name: 'Emergency Room',
+        departmentId: 'sk',
+        dutyDays: [0, 1, 2, 3, 4],
+      ),
+    ],
+    shifts: [
+      RosterShift(
+        id: 'sk-shift',
+        name: 'Day Shift',
+        positionId: 'sk-pos',
+        doctorsPerShift: 2,
+        grantsDayOff: true,
+      ),
+    ],
+    doctors: [
+      RosterDoctor(
+        id: 'sk-doc-1',
+        name: 'Dr. Gregory House',
+        departmentId: 'sk',
+        teamId: 'sk-team',
+        positionIds: ['sk-pos'],
+      ),
+      RosterDoctor(
+        id: 'sk-doc-2',
+        name: 'Dr. Allison Cameron',
+        departmentId: 'sk',
+        teamId: 'sk-team',
+        positionIds: ['sk-pos'],
+      ),
+    ],
+  );
+
   @override
   void initState() {
     super.initState();
@@ -226,14 +266,20 @@ class _RosterManagementScreenState
     });
 
     final state = ref.watch(rosterManagementControllerProvider);
-    final teamNames = {for (final t in state.teams) t.id: t.name};
-    final posNames = {for (final p in state.positions) p.id: p.name};
+    final isSkeleton =
+        state.isLoading &&
+        state.doctors.isEmpty &&
+        state.positions.isEmpty &&
+        state.teams.isEmpty;
+    final viewState = isSkeleton ? _skeletonState : state;
+    final teamNames = {for (final t in viewState.teams) t.id: t.name};
+    final posNames = {for (final p in viewState.positions) p.id: p.name};
     final activeDoctorInvites = <String, StaffInvitation>{
-      for (final inv in state.invitations)
+      for (final inv in viewState.invitations)
         if (inv.isActive && inv.doctorId != null) inv.doctorId!: inv,
     };
     final activeBulkInvites = [
-      for (final inv in state.invitations)
+      for (final inv in viewState.invitations)
         if (inv.isActive && inv.doctorId == null) inv,
     ];
 
@@ -260,70 +306,70 @@ class _RosterManagementScreenState
             ),
           ],
         ),
-        body: state.isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : RefreshIndicator(
-                onRefresh: () => ref
-                    .read(rosterManagementControllerProvider.notifier)
-                    .loadRoster(),
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  children: [
-                    _OverviewBanner(state: state),
-                    const SizedBox(height: 20),
-                    _SectionHeader(
-                      title: 'Doctors',
-                      count: state.doctors.length,
-                      actionLabel: 'Add Doctor',
-                      onAction: () => _handleAddOrEditDoctor(
-                        teams: state.teams,
-                        positions: state.positions,
+        body: Skeletonizer(
+          enabled: state.isLoading,
+          child: RefreshIndicator(
+            onRefresh: () => ref
+                .read(rosterManagementControllerProvider.notifier)
+                .loadRoster(),
+            child: ListView(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              children: [
+                _OverviewBanner(state: viewState),
+                const SizedBox(height: 20),
+                _SectionHeader(
+                  title: 'Doctors',
+                  count: viewState.doctors.length,
+                  actionLabel: 'Add Doctor',
+                  onAction: () => _handleAddOrEditDoctor(
+                    teams: viewState.teams,
+                    positions: viewState.positions,
+                  ),
+                  secondaryActionLabel: 'Bulk Invite',
+                  onSecondaryAction: _handleBulkInvitePressed,
+                ),
+                const SizedBox(height: 10),
+                _HorizontalStrip(
+                  height: 296,
+                  itemCount: viewState.doctors.length,
+                  emptyMessage: 'No doctors added to this department yet.',
+                  itemBuilder: (context, index) {
+                    final doctor = viewState.doctors[index];
+                    final activeInvite = activeDoctorInvites[doctor.id];
+                    return _DoctorCard(
+                      doctor: doctor,
+                      teamName: doctor.teamId != null
+                          ? teamNames[doctor.teamId]
+                          : null,
+                      positionNames: [
+                        for (final pid in doctor.positionIds)
+                          if (posNames[pid] != null) posNames[pid]!,
+                      ],
+                      activeInvitation: activeInvite,
+                      onInvitePressed: state.isSaving
+                          ? null
+                          : () => _handleInviteDoctor(doctor),
+                      onRevokeInvitePressed:
+                          (state.isSaving || activeInvite == null)
+                          ? null
+                          : () => _handleRevokeInvitation(activeInvite.id),
+                      onLinkUserPressed: state.isSaving
+                          ? null
+                          : () => _handleLinkUserPressed(
+                              doctor: doctor,
+                              allDoctors: viewState.doctors,
+                            ),
+                      onDatesPressed: () => showDoctorDatesDialog(
+                        context,
+                        doctor: doctor,
+                        shifts: viewState.shifts,
+                        positions: viewState.positions,
                       ),
-                      secondaryActionLabel: 'Bulk Invite',
-                      onSecondaryAction: _handleBulkInvitePressed,
-                    ),
-                    const SizedBox(height: 10),
-                    _HorizontalStrip(
-                      height: 296,
-                      itemCount: state.doctors.length,
-                      emptyMessage: 'No doctors added to this department yet.',
-                      itemBuilder: (context, index) {
-                        final doctor = state.doctors[index];
-                        final activeInvite = activeDoctorInvites[doctor.id];
-                        return _DoctorCard(
-                          doctor: doctor,
-                          teamName: doctor.teamId != null
-                              ? teamNames[doctor.teamId]
-                              : null,
-                          positionNames: [
-                            for (final pid in doctor.positionIds)
-                              if (posNames[pid] != null) posNames[pid]!,
-                          ],
-                          activeInvitation: activeInvite,
-                          onInvitePressed: state.isSaving
-                              ? null
-                              : () => _handleInviteDoctor(doctor),
-                          onRevokeInvitePressed:
-                              (state.isSaving || activeInvite == null)
-                              ? null
-                              : () => _handleRevokeInvitation(activeInvite.id),
-                          onLinkUserPressed: state.isSaving
-                              ? null
-                              : () => _handleLinkUserPressed(
-                                  doctor: doctor,
-                                  allDoctors: state.doctors,
-                                ),
-                          onDatesPressed: () => showDoctorDatesDialog(
-                            context,
-                            doctor: doctor,
-                            shifts: state.shifts,
-                            positions: state.positions,
-                          ),
-                          onEditPressed: () => _handleAddOrEditDoctor(
-                            existing: doctor,
-                            teams: state.teams,
-                            positions: state.positions,
-                          ),
+                      onEditPressed: () => _handleAddOrEditDoctor(
+                        existing: doctor,
+                        teams: viewState.teams,
+                        positions: viewState.positions,
+                      ),
                           onDeletePressed: () => _confirmDelete(
                             title: 'Remove Doctor',
                             message:
@@ -364,19 +410,19 @@ class _RosterManagementScreenState
                     const SizedBox(height: 24),
                     _SectionHeader(
                       title: 'Positions & Shifts',
-                      count: state.positions.length,
+                      count: viewState.positions.length,
                       actionLabel: 'Add Position',
                       onAction: () => _handleAddOrEditPosition(),
                     ),
                     const SizedBox(height: 10),
                     _HorizontalStrip(
                       height: 290,
-                      itemCount: state.positions.length,
+                      itemCount: viewState.positions.length,
                       emptyMessage:
                           'Add a position to define shifts and duty days.',
                       itemBuilder: (context, index) {
-                        final position = state.positions[index];
-                        final posShifts = state.shifts
+                        final position = viewState.positions[index];
+                        final posShifts = viewState.shifts
                             .where((s) => s.positionId == position.id)
                             .toList();
                         return _PositionCard(
@@ -411,19 +457,19 @@ class _RosterManagementScreenState
                     const SizedBox(height: 24),
                     _SectionHeader(
                       title: 'Teams',
-                      count: state.teams.length,
+                      count: viewState.teams.length,
                       actionLabel: 'Add Team',
                       onAction: () => _handleAddOrEditTeam(),
                     ),
                     const SizedBox(height: 10),
                     _HorizontalStrip(
                       height: 156,
-                      itemCount: state.teams.length,
+                      itemCount: viewState.teams.length,
                       emptyMessage:
                           'No teams yet. Doctors without a team are scheduled individually.',
                       itemBuilder: (context, index) {
-                        final team = state.teams[index];
-                        final count = state.doctors
+                        final team = viewState.teams[index];
+                        final count = viewState.doctors
                             .where((d) => d.teamId == team.id)
                             .length;
                         return _TeamCard(
@@ -445,6 +491,7 @@ class _RosterManagementScreenState
                   ],
                 ),
               ),
+        ),
       ),
     );
   }

@@ -454,6 +454,7 @@ def _run_generation_job(
             draft = work_fn(worker_session)
             job.status = "succeeded"
             job.draft_id = draft.id
+            job.error_message = None
             job.completed_at = datetime.datetime.now(datetime.timezone.utc)
             schedule_repository.update_generation_job(worker_session, job)
         except Exception as exc:  # pylint: disable=broad-except
