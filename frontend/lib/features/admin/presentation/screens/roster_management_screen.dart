@@ -94,16 +94,45 @@ class _RosterManagementScreenState
   }
 
   Future<void> _handleAddOrEditTeam({RosterTeam? existing}) async {
-    final name = await showRosterTeamDialog(context, initialTeam: existing);
-    if (name == null || !mounted) return;
+    final state = ref.read(rosterManagementControllerProvider);
+    final result = await showRosterTeamDialog(
+      context,
+      initialTeam: existing,
+      doctors: state.doctors,
+      teams: state.teams,
+    );
+    if (result == null || !mounted) return;
 
     final notifier = ref.read(rosterManagementControllerProvider.notifier);
     final ok = existing == null
-        ? await notifier.createTeam(name: name)
-        : await notifier.updateTeam(teamId: existing.id, name: name);
+        ? await notifier.createTeam(
+            name: result.name,
+            doctorIds: result.doctorIds,
+          )
+        : await notifier.updateTeam(teamId: existing.id, name: result.name);
     if (ok) {
       _showSuccess(existing == null ? 'Team created.' : 'Team updated.');
     }
+  }
+
+  Future<void> _handleTeamDoctors(RosterTeam team) async {
+    final state = ref.read(rosterManagementControllerProvider);
+    final notifier = ref.read(rosterManagementControllerProvider.notifier);
+    await showRosterDoctorsChecklistDialog(
+      context,
+      title: '${team.name} — Doctors',
+      doctors: state.doctors,
+      teams: state.teams,
+      initialSelectedIds: {
+        for (final doc in state.doctors)
+          if (doc.teamId == team.id) doc.id,
+      },
+      onToggleDoctor: (doctorId, isMember) => notifier.setDoctorTeamMembership(
+        doctorId: doctorId,
+        teamId: team.id,
+        isMember: isMember,
+      ),
+    );
   }
 
   Future<void> _handleAddOrEditPosition({RosterPosition? existing}) async {
@@ -475,6 +504,7 @@ class _RosterManagementScreenState
                         return _TeamCard(
                           team: team,
                           doctorCount: count,
+                          onDoctorsPressed: () => _handleTeamDoctors(team),
                           onRenamePressed: () =>
                               _handleAddOrEditTeam(existing: team),
                           onDeletePressed: () => _confirmDelete(
@@ -1154,12 +1184,14 @@ class _TeamCard extends StatelessWidget {
   const _TeamCard({
     required this.team,
     required this.doctorCount,
+    required this.onDoctorsPressed,
     required this.onRenamePressed,
     required this.onDeletePressed,
   });
 
   final RosterTeam team;
   final int doctorCount;
+  final VoidCallback onDoctorsPressed;
   final VoidCallback onRenamePressed;
   final VoidCallback onDeletePressed;
 
@@ -1171,7 +1203,7 @@ class _TeamCard extends StatelessWidget {
         doctorCount == 1 ? '1 doctor' : '$doctorCount doctors';
 
     return SizedBox(
-      width: 248,
+      width: 304,
       child: Card(
         elevation: 0,
         shape: RoundedRectangleBorder(
@@ -1219,8 +1251,13 @@ class _TeamCard extends StatelessWidget {
               ),
               const Spacer(),
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  OutlinedButton.icon(
+                    onPressed: onDoctorsPressed,
+                    icon: const Icon(Icons.people_outline, size: 16),
+                    label: const Text('Doctors'),
+                  ),
+                  const Spacer(),
                   IconButton(
                     tooltip: 'Rename ${team.name}',
                     icon: const Icon(Icons.edit_outlined),

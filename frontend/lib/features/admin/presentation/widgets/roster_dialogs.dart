@@ -114,6 +114,12 @@ class _RosterFormDialogState extends State<_RosterFormDialog> {
   }
 }
 
+class TeamFormResult {
+  const TeamFormResult({required this.name, this.doctorIds = const []});
+  final String name;
+  final List<String> doctorIds;
+}
+
 class PositionFormResult {
   const PositionFormResult({
     required this.name,
@@ -177,33 +183,72 @@ Future<bool> showRosterConfirmDeleteDialog(
   return result ?? false;
 }
 
-Future<String?> showRosterTeamDialog(
+Future<TeamFormResult?> showRosterTeamDialog(
   BuildContext context, {
   RosterTeam? initialTeam,
+  List<RosterDoctor> doctors = const [],
+  List<RosterTeam> teams = const [],
 }) {
   final formKey = GlobalKey<FormState>();
   final controller = TextEditingController(text: initialTeam?.name ?? '');
+  final selectedDoctorIds = <String>{};
 
-  return showDialog<String>(
+  return showDialog<TeamFormResult>(
     context: context,
-    builder: (dialogContext) => _RosterFormDialog(
-      title: initialTeam == null ? 'Add Team' : 'Rename Team',
-      formKey: formKey,
-      onCancel: () => Navigator.of(dialogContext).pop(),
-      onSave: () {
-        if (formKey.currentState!.validate()) {
-          Navigator.of(dialogContext).pop(controller.text.trim());
-        }
-      },
-      child: TextFormField(
-        controller: controller,
-        decoration: const InputDecoration(
-          labelText: 'Team Name',
-          hintText: 'e.g. Cardiology Alpha',
-          border: OutlineInputBorder(),
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setState) => _RosterFormDialog(
+        title: initialTeam == null ? 'Add Team' : 'Rename Team',
+        formKey: formKey,
+        onCancel: () => Navigator.of(dialogContext).pop(),
+        onSave: () {
+          if (formKey.currentState!.validate()) {
+            Navigator.of(dialogContext).pop(
+              TeamFormResult(
+                name: controller.text.trim(),
+                doctorIds: selectedDoctorIds.toList(),
+              ),
+            );
+          }
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextFormField(
+              controller: controller,
+              decoration: const InputDecoration(
+                labelText: 'Team Name',
+                hintText: 'e.g. Cardiology Alpha',
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) =>
+                  (value == null || value.trim().isEmpty) ? 'Required' : null,
+            ),
+            if (initialTeam == null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final updated = await showRosterDoctorsChecklistDialog(
+                    context,
+                    title: 'Team Doctors',
+                    doctors: doctors,
+                    teams: teams,
+                    initialSelectedIds: selectedDoctorIds,
+                  );
+                  if (updated != null && context.mounted) {
+                    setState(() {
+                      selectedDoctorIds
+                        ..clear()
+                        ..addAll(updated);
+                    });
+                  }
+                },
+                icon: const Icon(Icons.people_outline, size: 18),
+                label: const Text('Edit Team Doctors'),
+              ),
+            ],
+          ],
         ),
-        validator: (value) =>
-            (value == null || value.trim().isEmpty) ? 'Required' : null,
       ),
     ),
   );
@@ -322,14 +367,13 @@ Future<PositionFormResult?> showRosterPositionDialog(
               const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: () async {
-                  final updated = await showDialog<List<String>>(
-                    context: context,
-                    builder: (_) => _EligibleDoctorsDialog(
-                      doctors: doctors,
-                      teams: teams,
-                      initialSelectedIds: selectedDoctorIds,
-                      onToggleDoctor: onToggleDoctor,
-                    ),
+                  final updated = await showRosterDoctorsChecklistDialog(
+                    context,
+                    title: 'Eligible Doctors',
+                    doctors: doctors,
+                    teams: teams,
+                    initialSelectedIds: selectedDoctorIds,
+                    onToggleDoctor: onToggleDoctor,
                   );
                   if (updated != null && context.mounted) {
                     setState(() {
@@ -350,14 +394,34 @@ Future<PositionFormResult?> showRosterPositionDialog(
   );
 }
 
+Future<List<String>?> showRosterDoctorsChecklistDialog(
+  BuildContext context, {
+  required String title,
+  required List<RosterDoctor> doctors,
+  required List<RosterTeam> teams,
+  required Set<String> initialSelectedIds,
+  Future<bool> Function(String doctorId, bool selected)? onToggleDoctor,
+}) => showDialog<List<String>>(
+  context: context,
+  builder: (_) => _EligibleDoctorsDialog(
+    title: title,
+    doctors: doctors,
+    teams: teams,
+    initialSelectedIds: initialSelectedIds,
+    onToggleDoctor: onToggleDoctor,
+  ),
+);
+
 class _EligibleDoctorsDialog extends StatefulWidget {
   const _EligibleDoctorsDialog({
+    required this.title,
     required this.doctors,
     required this.teams,
     required this.initialSelectedIds,
     this.onToggleDoctor,
   });
 
+  final String title;
   final List<RosterDoctor> doctors;
   final List<RosterTeam> teams;
   final Set<String> initialSelectedIds;
@@ -414,7 +478,7 @@ class _EligibleDoctorsDialogState extends State<_EligibleDoctorsDialog> {
   Widget build(BuildContext context) {
     final teamNames = {for (final team in widget.teams) team.id: team.name};
     return AlertDialog(
-      title: const Text('Eligible Doctors'),
+      title: Text(widget.title),
       content: SizedBox(
         width: 400,
         child: widget.doctors.isEmpty

@@ -177,10 +177,17 @@ void main() {
 
     expect(find.byType(AlertDialog), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, 'Team Beta');
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Edit Team Doctors'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Dr. Elena'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Team Beta'), findsOneWidget);
+    expect(find.text('Team Beta'), findsWidgets);
     expect(find.byType(SnackBar), findsOneWidget);
   });
 
@@ -283,16 +290,36 @@ void main() {
     expect(find.text('Team Alpha'), findsNothing);
   });
 
-  testWidgets('renames a team via Rename dialog', (tester) async {
+  testWidgets('renames a team via Rename dialog and edits team doctors', (tester) async {
     await tester.pumpWidget(buildScreen());
     await tester.pumpAndSettle();
 
-    final renameBtn = find.byTooltip('Rename Team Alpha');
+    final doctorsBtn = find.widgetWithText(OutlinedButton, 'Doctors');
     await tester.scrollUntilVisible(
-      renameBtn,
+      doctorsBtn,
       250,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(doctorsBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(doctorsBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Team Alpha — Doctors'), findsOneWidget);
+    expect(find.text('Team Alpha'), findsWidgets);
+
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Dr. Panos'));
+    await tester.pumpAndSettle();
+    expect(fakeRepo.capturedClearTeam, isTrue);
+
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Dr. Elena'));
+    await tester.pumpAndSettle();
+    expect(fakeRepo.capturedDoctorTeamId, 'team-1');
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+
+    final renameBtn = find.byTooltip('Rename Team Alpha');
     await tester.ensureVisible(renameBtn);
     await tester.pumpAndSettle();
     await tester.tap(renameBtn);

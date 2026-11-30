@@ -56,9 +56,44 @@ class RosterManagementController extends Notifier<RosterManagementState> {
 
   // ── Teams ──
 
-  Future<bool> createTeam({required String name}) => _mutate((repo) async {
+  Future<bool> createTeam({
+    required String name,
+    List<String> doctorIds = const [],
+  }) => _mutate((repo) async {
     final created = await repo.createTeam(name: name);
-    state = state.copyWith(teams: [...state.teams, created]);
+    final updatedDoctors = <String, RosterDoctor>{};
+    try {
+      for (final docId in doctorIds) {
+        updatedDoctors[docId] = await repo.updateDoctor(
+          doctorId: docId,
+          teamId: created.id,
+        );
+      }
+    } finally {
+      state = state.copyWith(
+        teams: [...state.teams, created],
+        doctors: [
+          for (final doc in state.doctors) updatedDoctors[doc.id] ?? doc,
+        ],
+      );
+    }
+  });
+
+  Future<bool> setDoctorTeamMembership({
+    required String doctorId,
+    required String teamId,
+    required bool isMember,
+  }) => _mutate((repo) async {
+    final updated = await repo.updateDoctor(
+      doctorId: doctorId,
+      teamId: isMember ? teamId : null,
+      clearTeam: !isMember,
+    );
+    state = state.copyWith(
+      doctors: [
+        for (final doc in state.doctors) doc.id == doctorId ? updated : doc,
+      ],
+    );
   });
 
   Future<bool> updateTeam({required String teamId, required String name}) =>

@@ -496,9 +496,40 @@ void main() {
     final notifier = container.read(rosterManagementControllerProvider.notifier);
     await notifier.loadRoster();
 
-    final createdOk = await notifier.createTeam(name: 'Team B');
+    final createdOk = await notifier.createTeam(
+      name: 'Team B',
+      doctorIds: ['doc-1'],
+    );
     expect(createdOk, isTrue);
-    expect(container.read(rosterManagementControllerProvider).teams.length, 2);
+    final afterCreate = container.read(rosterManagementControllerProvider);
+    expect(afterCreate.teams.length, 2);
+    final newTeamId = afterCreate.teams.last.id;
+    expect(afterCreate.doctors.single.teamId, newTeamId);
+
+    expect(
+      await notifier.setDoctorTeamMembership(
+        doctorId: 'doc-1',
+        teamId: newTeamId,
+        isMember: false,
+      ),
+      isTrue,
+    );
+    expect(
+      container.read(rosterManagementControllerProvider).doctors.single.teamId,
+      isNull,
+    );
+    expect(
+      await notifier.setDoctorTeamMembership(
+        doctorId: 'doc-1',
+        teamId: 'team-1',
+        isMember: true,
+      ),
+      isTrue,
+    );
+    expect(
+      container.read(rosterManagementControllerProvider).doctors.single.teamId,
+      'team-1',
+    );
 
     final updatedOk = await notifier.updateTeam(teamId: 'team-1', name: 'Team Alpha');
     expect(updatedOk, isTrue);
