@@ -11,7 +11,7 @@ import 'package:frontend/features/admin/presentation/state/schedule_generation_s
 export 'package:frontend/features/admin/presentation/state/schedule_generation_state.dart';
 
 final scheduleGenerationPollIntervalProvider = Provider<Duration>(
-  (ref) => const Duration(seconds: 2),
+  (ref) => const Duration(seconds: 5),
 );
 
 class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
