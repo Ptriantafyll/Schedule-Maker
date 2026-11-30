@@ -9,6 +9,7 @@ import 'package:frontend/core/network/api_exception.dart';
 import 'package:frontend/features/admin/data/datasources/schedule_draft_remote_data_source.dart';
 import 'package:frontend/features/admin/domain/models/excel_roster_diff.dart';
 import 'package:frontend/features/admin/domain/models/schedule_draft.dart';
+import 'package:frontend/features/admin/domain/models/schedule_generation_job.dart';
 
 base class FakePlatformFile extends PlatformFile {
   FakePlatformFile({
@@ -143,6 +144,21 @@ void main() {
     'updated_at': '2026-11-01T08:05:00.000Z',
   };
 
+  final sampleJobPayload = <String, dynamic>{
+    'id': 'job-uuid-1',
+    'department_id': 'dept-uuid-1',
+    'target_month': '2026-11',
+    'mode': 'roster',
+    'source_filename': 'Current Department Roster',
+    'status': 'pending',
+    'draft_id': null,
+    'draft': null,
+    'error_message': null,
+    'created_at': '2026-11-01T08:00:00.000Z',
+    'started_at': null,
+    'completed_at': null,
+  };
+
   final testFile = FakePlatformFile(
     name: 'nov_roster.xlsx',
     fileSize: 1024,
@@ -155,11 +171,14 @@ void main() {
   });
 
   group('ScheduleDraftRemoteDataSource.generateFromExcel', () {
-    test('sends multipart POST to /api/v1/schedules/generate-from-excel and returns ScheduleDraft', () async {
+    test('sends multipart POST to /api/v1/schedules/generate-from-excel and returns ScheduleGenerationJob', () async {
+      final excelJobPayload = Map<String, dynamic>.from(sampleJobPayload)
+        ..['mode'] = 'excel'
+        ..['source_filename'] = 'nov_roster.xlsx';
       fakeApiClient.responseToReturn = Response<Map<String, dynamic>>(
         requestOptions: RequestOptions(path: '/api/v1/schedules/generate-from-excel'),
-        statusCode: 201,
-        data: sampleDraftPayload,
+        statusCode: 202,
+        data: excelJobPayload,
       );
 
       final result = await dataSource.generateFromExcel(
@@ -177,9 +196,10 @@ void main() {
       expect(formData.fields.any((f) => f.key == 'department_id' && f.value == 'dept-uuid-1'), isTrue);
       expect(formData.files.any((f) => f.key == 'file' && f.value.filename == 'nov_roster.xlsx'), isTrue);
 
-      expect(result, isA<ScheduleDraft>());
-      expect(result.id, equals('draft-uuid-1'));
-      expect(result.assignments.length, equals(1));
+      expect(result, isA<ScheduleGenerationJob>());
+      expect(result.id, equals('job-uuid-1'));
+      expect(result.mode, equals('excel'));
+      expect(result.isActive, isTrue);
     });
 
     test('propagates ApiException when solver endpoint fails', () async {
@@ -201,8 +221,8 @@ void main() {
     test('includes country_code in FormData when generating schedule from excel', () async {
       fakeApiClient.responseToReturn = Response<Map<String, dynamic>>(
         requestOptions: RequestOptions(path: '/api/v1/schedules/generate-from-excel'),
-        statusCode: 201,
-        data: sampleDraftPayload,
+        statusCode: 202,
+        data: sampleJobPayload,
       );
 
       await dataSource.generateFromExcel(
@@ -221,8 +241,8 @@ void main() {
     test('includes sync_roster, remove_doctor_ids, and ignored_new_doctors in FormData when syncing roster', () async {
       fakeApiClient.responseToReturn = Response<Map<String, dynamic>>(
         requestOptions: RequestOptions(path: '/api/v1/schedules/generate-from-excel'),
-        statusCode: 201,
-        data: sampleDraftPayload,
+        statusCode: 202,
+        data: sampleJobPayload,
       );
 
       await dataSource.generateFromExcel(
@@ -526,11 +546,11 @@ void main() {
   });
 
   group('ScheduleDraftRemoteDataSource.generateFromRoster', () {
-    test('sends JSON POST to /api/v1/schedules/generate-from-roster and returns ScheduleDraft', () async {
+    test('sends JSON POST to /api/v1/schedules/generate-from-roster and returns ScheduleGenerationJob', () async {
       fakeApiClient.responseToReturn = Response<Map<String, dynamic>>(
         requestOptions: RequestOptions(path: '/api/v1/schedules/generate-from-roster'),
-        statusCode: 201,
-        data: sampleDraftPayload,
+        statusCode: 202,
+        data: sampleJobPayload,
       );
 
       final result = await dataSource.generateFromRoster(
@@ -547,16 +567,16 @@ void main() {
       expect(data['department_id'], equals('dept-uuid-1'));
       expect(data['country_code'], equals('GR'));
 
-      expect(result, isA<ScheduleDraft>());
-      expect(result.id, equals('draft-uuid-1'));
-      expect(result.assignments.length, equals(1));
+      expect(result, isA<ScheduleGenerationJob>());
+      expect(result.id, equals('job-uuid-1'));
+      expect(result.status, equals('pending'));
     });
 
     test('omits department_id from payload when departmentId is null', () async {
       fakeApiClient.responseToReturn = Response<Map<String, dynamic>>(
         requestOptions: RequestOptions(path: '/api/v1/schedules/generate-from-roster'),
-        statusCode: 201,
-        data: sampleDraftPayload,
+        statusCode: 202,
+        data: sampleJobPayload,
       );
 
       await dataSource.generateFromRoster(
@@ -581,6 +601,64 @@ void main() {
         ),
         throwsA(isA<ApiException>()),
       );
+    });
+  });
+
+  group('ScheduleDraftRemoteDataSource generation job polling', () {
+    test('getGenerationJob parses succeeded job with embedded ScheduleDraft and nullable doctor_email', () async {
+      final draftWithNullEmail = Map<String, dynamic>.from(sampleDraftPayload)
+        ..['assignments'] = [
+          {
+            'date': '2026-11-01',
+            'day_name': 'Sunday',
+            'doctor_name': 'Dr. Unlinked',
+            'doctor_email': null,
+            'position': 'ER',
+            'shift': 'Night',
+          }
+        ];
+      final succeededJobPayload = Map<String, dynamic>.from(sampleJobPayload)
+        ..['status'] = 'succeeded'
+        ..['draft_id'] = 'draft-uuid-1'
+        ..['draft'] = draftWithNullEmail;
+
+      fakeApiClient.responseToReturn = Response<Map<String, dynamic>>(
+        requestOptions: RequestOptions(path: '/api/v1/schedules/jobs/job-uuid-1'),
+        statusCode: 200,
+        data: succeededJobPayload,
+      );
+
+      final result = await dataSource.getGenerationJob(jobId: 'job-uuid-1');
+
+      expect(fakeApiClient.capturedPath, equals('/api/v1/schedules/jobs/job-uuid-1'));
+      expect(result.isSucceeded, isTrue);
+      expect(result.draft?.id, equals('draft-uuid-1'));
+      expect(result.draft?.assignments.first.doctorEmail, equals(''));
+    });
+
+    test('getActiveGenerationJob returns active job or null when empty', () async {
+      fakeApiClient.responseToReturn = Response<dynamic>(
+        requestOptions: RequestOptions(path: '/api/v1/schedules/jobs/active'),
+        statusCode: 200,
+        data: null,
+      );
+
+      final empty = await dataSource.getActiveGenerationJob(
+        targetMonth: '2026-11',
+        departmentId: 'dept-uuid-1',
+      );
+      expect(fakeApiClient.capturedPath, equals('/api/v1/schedules/jobs/active'));
+      expect(fakeApiClient.capturedQueryParams?['target_month'], equals('2026-11'));
+      expect(fakeApiClient.capturedQueryParams?['department_id'], equals('dept-uuid-1'));
+      expect(empty, isNull);
+
+      fakeApiClient.responseToReturn = Response<dynamic>(
+        requestOptions: RequestOptions(path: '/api/v1/schedules/jobs/active'),
+        statusCode: 200,
+        data: sampleJobPayload,
+      );
+      final active = await dataSource.getActiveGenerationJob(targetMonth: '2026-11');
+      expect(active?.id, equals('job-uuid-1'));
     });
   });
 }

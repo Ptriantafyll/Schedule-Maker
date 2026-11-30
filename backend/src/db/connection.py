@@ -69,7 +69,7 @@ def init_db() -> None:
     from src.position.models import Position  # pylint: disable=unused-import
     from src.user.models import User  # pylint: disable=unused-import
     from src.auth.models import Invitation, RefreshSession  # pylint: disable=unused-import
-    from src.schedule.models import ScheduleDraft  # pylint: disable=unused-import
+    from src.schedule.models import ScheduleDraft, ScheduleGenerationJob  # pylint: disable=unused-import
 
     SQLModel.metadata.create_all(engine)
     _ensure_invitation_multi_use_columns()

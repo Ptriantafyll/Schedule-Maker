@@ -6,7 +6,7 @@ import datetime
 from typing import Optional
 import uuid
 from sqlmodel import Session, select, not_, desc
-from src.schedule.models import ScheduleDraft
+from src.schedule.models import ScheduleDraft, ScheduleGenerationJob
 
 
 def create_schedule_draft(session: Session, draft: ScheduleDraft) -> ScheduleDraft:
@@ -112,3 +112,77 @@ def update_schedule_draft_status(
     else:
         session.flush()
     return draft
+
+
+def create_generation_job(
+    session: Session,
+    job: ScheduleGenerationJob,
+) -> ScheduleGenerationJob:
+    """Persists a new ScheduleGenerationJob record."""
+    session.add(job)
+    session.commit()
+    session.refresh(job)
+    return job
+
+
+def get_generation_job_by_id(
+    session: Session,
+    job_id: uuid.UUID,
+) -> Optional[ScheduleGenerationJob]:
+    """Retrieves an active (non-deleted) ScheduleGenerationJob by UUID."""
+    job = session.get(ScheduleGenerationJob, job_id)
+    if job and not job.is_deleted:
+        return job
+    return None
+
+
+def get_active_generation_job_for_department_month(
+    session: Session,
+    department_id: uuid.UUID,
+    target_month: str,
+) -> Optional[ScheduleGenerationJob]:
+    """Returns the active pending/running generation job for a department and month, if any."""
+    statement = (
+        select(ScheduleGenerationJob)
+        .where(
+            ScheduleGenerationJob.department_id == department_id,
+            ScheduleGenerationJob.target_month == target_month,
+            ScheduleGenerationJob.status.in_(["pending", "running"]),
+            not_(ScheduleGenerationJob.is_deleted),
+        )
+        .order_by(desc(ScheduleGenerationJob.created_at))
+    )
+    return session.exec(statement).first()
+
+
+def update_generation_job(
+    session: Session,
+    job: ScheduleGenerationJob,
+) -> ScheduleGenerationJob:
+    """Commits updates to a ScheduleGenerationJob record."""
+    job.updated_at = datetime.datetime.now(datetime.timezone.utc)
+    session.add(job)
+    session.commit()
+    session.refresh(job)
+    return job
+
+
+def fail_stale_generation_jobs(session: Session) -> int:
+    """Marks any pending or running generation jobs as failed (e.g., after server restart)."""
+    statement = select(ScheduleGenerationJob).where(
+        ScheduleGenerationJob.status.in_(["pending", "running"]),
+        not_(ScheduleGenerationJob.is_deleted),
+    )
+    stale_jobs = list(session.exec(statement).all())
+    if not stale_jobs:
+        return 0
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    for job in stale_jobs:
+        job.status = "failed"
+        job.error_message = "Server restarted while schedule generation was in progress."
+        job.completed_at = now
+        job.updated_at = now
+        session.add(job)
+    session.commit()
+    return len(stale_jobs)

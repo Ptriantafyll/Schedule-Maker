@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/admin/data/repositories/schedule_draft_repository.dart';
 import 'package:frontend/features/admin/domain/models/excel_roster_diff.dart';
 import 'package:frontend/features/admin/domain/models/schedule_draft.dart';
+import 'package:frontend/features/admin/domain/models/schedule_generation_job.dart';
 import 'package:frontend/features/admin/domain/models/schedule_summary.dart';
 import 'package:frontend/features/admin/domain/models/target_month_info.dart';
 import 'package:frontend/features/admin/presentation/controllers/schedule_generation_controller.dart';
@@ -49,6 +50,8 @@ class FakeScheduleDraftRepository implements ScheduleDraftRepository {
   int fetchTargetMonthInfoCallCount = 0;
   int publishScheduleDraftCallCount = 0;
   int previewExcelRosterDiffCallCount = 0;
+  int getGenerationJobCallCount = 0;
+  int getActiveGenerationJobCallCount = 0;
 
   PlatformFile? capturedFile;
   String? capturedTargetMonth;
@@ -59,6 +62,9 @@ class FakeScheduleDraftRepository implements ScheduleDraftRepository {
   List<String>? capturedIgnoredNewDoctors;
 
   ScheduleDraft? scheduleDraftToReturn;
+  ScheduleGenerationJob? initialJobToReturn;
+  ScheduleGenerationJob? activeJobToReturn;
+  final List<ScheduleGenerationJob> pollJobResponses = [];
   ExcelRosterDiff? diffToReturn;
   List<int> exportBytesToReturn = [1, 2, 3];
   List<ScheduleSummary> historyToReturn = const [];
@@ -67,7 +73,7 @@ class FakeScheduleDraftRepository implements ScheduleDraftRepository {
   Exception? exceptionToThrow;
 
   @override
-  Future<ScheduleDraft> generateFromExcel({
+  Future<ScheduleGenerationJob> generateFromExcel({
     required PlatformFile file,
     required String targetMonth,
     String? departmentId,
@@ -85,7 +91,7 @@ class FakeScheduleDraftRepository implements ScheduleDraftRepository {
     capturedRemoveDoctorIds = removeDoctorIds;
     capturedIgnoredNewDoctors = ignoredNewDoctors;
     if (exceptionToThrow != null) throw exceptionToThrow!;
-    return scheduleDraftToReturn ?? _createDummyDraft();
+    return initialJobToReturn ?? _createCompletedJob(mode: 'excel', sourceFilename: file.name);
   }
 
   @override
@@ -129,7 +135,7 @@ class FakeScheduleDraftRepository implements ScheduleDraftRepository {
   }
 
   @override
-  Future<ScheduleDraft> generateFromRoster({
+  Future<ScheduleGenerationJob> generateFromRoster({
     required String targetMonth,
     String? departmentId,
     String? countryCode,
@@ -139,7 +145,29 @@ class FakeScheduleDraftRepository implements ScheduleDraftRepository {
     capturedDepartmentId = departmentId;
     capturedCountryCode = countryCode;
     if (exceptionToThrow != null) throw exceptionToThrow!;
-    return scheduleDraftToReturn ?? _createDummyDraft();
+    return initialJobToReturn ?? _createCompletedJob(mode: 'roster', sourceFilename: 'Current Department Roster');
+  }
+
+  @override
+  Future<ScheduleGenerationJob> getGenerationJob({required String jobId}) async {
+    getGenerationJobCallCount++;
+    if (exceptionToThrow != null) throw exceptionToThrow!;
+    if (pollJobResponses.isNotEmpty) {
+      return pollJobResponses.removeAt(0);
+    }
+    return _createCompletedJob(mode: 'roster', sourceFilename: 'Current Department Roster');
+  }
+
+  @override
+  Future<ScheduleGenerationJob?> getActiveGenerationJob({
+    required String targetMonth,
+    String? departmentId,
+  }) async {
+    getActiveGenerationJobCallCount++;
+    capturedTargetMonth = targetMonth;
+    capturedDepartmentId = departmentId;
+    if (exceptionToThrow != null) throw exceptionToThrow!;
+    return activeJobToReturn;
   }
 
   @override
@@ -164,6 +192,25 @@ class FakeScheduleDraftRepository implements ScheduleDraftRepository {
     capturedDraftId = draftId;
     if (exceptionToThrow != null) throw exceptionToThrow!;
     return publishDraftToReturn ?? scheduleDraftToReturn ?? _createDummyDraft();
+  }
+
+  ScheduleGenerationJob _createCompletedJob({
+    required String mode,
+    required String sourceFilename,
+  }) {
+    final draft = scheduleDraftToReturn ?? _createDummyDraft();
+    return ScheduleGenerationJob(
+      id: 'job-1',
+      departmentId: draft.departmentId,
+      targetMonth: draft.targetMonth,
+      mode: mode,
+      sourceFilename: sourceFilename,
+      status: 'succeeded',
+      draftId: draft.id,
+      draft: draft,
+      createdAt: draft.createdAt,
+      completedAt: draft.createdAt,
+    );
   }
 
   static ScheduleDraft _createDummyDraft() {
@@ -201,6 +248,9 @@ void main() {
     container = ProviderContainer(
       overrides: [
         scheduleDraftRepositoryProvider.overrideWithValue(fakeRepository),
+        scheduleGenerationPollIntervalProvider.overrideWithValue(
+          const Duration(milliseconds: 10),
+        ),
       ],
     );
   });
@@ -607,6 +657,165 @@ void main() {
       expect(state.isPublishing, isFalse);
       expect(state.status, equals(GenerationStatus.error));
       expect(state.errorMessage, contains('Publish conflict'));
+    });
+
+    test('generateFromCurrentRoster polls active job until succeeded, updates draft and refreshes history', () async {
+      final dummyDraft = FakeScheduleDraftRepository._createDummyDraft();
+      final now = DateTime.parse('2026-11-01T08:00:00.000Z');
+      fakeRepository.historyToReturn = [sampleSummary];
+      fakeRepository.initialJobToReturn = ScheduleGenerationJob(
+        id: 'job-poll-1',
+        departmentId: 'dept-1',
+        targetMonth: '2026-11',
+        mode: 'roster',
+        sourceFilename: 'Current Department Roster',
+        status: 'pending',
+        createdAt: now,
+      );
+      fakeRepository.pollJobResponses.addAll([
+        ScheduleGenerationJob(
+          id: 'job-poll-1',
+          departmentId: 'dept-1',
+          targetMonth: '2026-11',
+          mode: 'roster',
+          sourceFilename: 'Current Department Roster',
+          status: 'running',
+          createdAt: now,
+          startedAt: now,
+        ),
+        ScheduleGenerationJob(
+          id: 'job-poll-1',
+          departmentId: 'dept-1',
+          targetMonth: '2026-11',
+          mode: 'roster',
+          sourceFilename: 'Current Department Roster',
+          status: 'succeeded',
+          draftId: dummyDraft.id,
+          draft: dummyDraft,
+          createdAt: now,
+          completedAt: now,
+        ),
+      ]);
+
+      final controller = container.read(scheduleGenerationControllerProvider.notifier);
+      await controller.generateFromCurrentRoster(
+        targetMonth: '2026-11',
+        departmentId: 'dept-1',
+      );
+
+      expect(container.read(scheduleGenerationControllerProvider).isSolving, isTrue);
+      expect(container.read(scheduleGenerationControllerProvider).activeJobId, equals('job-poll-1'));
+
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      final state = container.read(scheduleGenerationControllerProvider);
+      expect(fakeRepository.getGenerationJobCallCount, equals(2));
+      expect(fakeRepository.fetchScheduleHistoryCallCount, equals(1));
+      expect(state.status, equals(GenerationStatus.success));
+      expect(state.draft, equals(dummyDraft));
+      expect(state.generatedAt, equals(dummyDraft.createdAt));
+      expect(state.activeJobId, isNull);
+      expect(state.scheduleHistory, equals([sampleSummary]));
+    });
+
+    test('generateFromCurrentRoster transitions to error when polled job fails', () async {
+      final now = DateTime.parse('2026-11-01T08:00:00.000Z');
+      fakeRepository.initialJobToReturn = ScheduleGenerationJob(
+        id: 'job-fail-1',
+        departmentId: 'dept-1',
+        targetMonth: '2026-11',
+        mode: 'roster',
+        sourceFilename: 'Current Department Roster',
+        status: 'pending',
+        createdAt: now,
+      );
+      fakeRepository.pollJobResponses.add(
+        ScheduleGenerationJob(
+          id: 'job-fail-1',
+          departmentId: 'dept-1',
+          targetMonth: '2026-11',
+          mode: 'roster',
+          sourceFilename: 'Current Department Roster',
+          status: 'failed',
+          errorMessage: 'Constraints are infeasible.',
+          createdAt: now,
+          completedAt: now,
+        ),
+      );
+
+      final controller = container.read(scheduleGenerationControllerProvider.notifier);
+      await controller.generateFromCurrentRoster(targetMonth: '2026-11');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final state = container.read(scheduleGenerationControllerProvider);
+      expect(state.status, equals(GenerationStatus.error));
+      expect(state.errorMessage, contains('Constraints are infeasible.'));
+      expect(state.activeJobId, isNull);
+    });
+
+    test('initializeDashboard resumes active job polling when a generation job is running', () async {
+      final dummyDraft = FakeScheduleDraftRepository._createDummyDraft();
+      final now = DateTime.parse('2026-11-01T08:00:00.000Z');
+      fakeRepository.targetMonthInfoToReturn = const TargetMonthInfo(nextTargetMonth: '2026-11');
+      fakeRepository.activeJobToReturn = ScheduleGenerationJob(
+        id: 'job-resume-1',
+        departmentId: 'dept-1',
+        targetMonth: '2026-11',
+        mode: 'roster',
+        sourceFilename: 'Current Department Roster',
+        status: 'running',
+        createdAt: now,
+        startedAt: now,
+      );
+      fakeRepository.pollJobResponses.add(
+        ScheduleGenerationJob(
+          id: 'job-resume-1',
+          departmentId: 'dept-1',
+          targetMonth: '2026-11',
+          mode: 'roster',
+          sourceFilename: 'Current Department Roster',
+          status: 'succeeded',
+          draftId: dummyDraft.id,
+          draft: dummyDraft,
+          createdAt: now,
+          completedAt: now,
+        ),
+      );
+
+      final controller = container.read(scheduleGenerationControllerProvider.notifier);
+      await controller.initializeDashboard(departmentId: 'dept-1');
+
+      expect(container.read(scheduleGenerationControllerProvider).isSolving, isTrue);
+      expect(fakeRepository.getActiveDraftCallCount, equals(0));
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final state = container.read(scheduleGenerationControllerProvider);
+      expect(state.status, equals(GenerationStatus.success));
+      expect(state.draft, equals(dummyDraft));
+    });
+
+    test('selectMonth cancels prior active polling timer', () async {
+      final now = DateTime.parse('2026-11-01T08:00:00.000Z');
+      fakeRepository.initialJobToReturn = ScheduleGenerationJob(
+        id: 'job-cancel-1',
+        departmentId: 'dept-1',
+        targetMonth: '2026-11',
+        mode: 'roster',
+        sourceFilename: 'Current Department Roster',
+        status: 'running',
+        createdAt: now,
+      );
+
+      final controller = container.read(scheduleGenerationControllerProvider.notifier);
+      await controller.generateFromCurrentRoster(targetMonth: '2026-11');
+      expect(container.read(scheduleGenerationControllerProvider).isSolving, isTrue);
+
+      await controller.selectMonth('2026-12', departmentId: 'dept-1');
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+
+      expect(fakeRepository.getGenerationJobCallCount, equals(0));
+      expect(container.read(scheduleGenerationControllerProvider).selectedMonth, equals('2026-12'));
     });
   });
 }

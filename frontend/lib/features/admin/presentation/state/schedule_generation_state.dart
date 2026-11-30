@@ -18,6 +18,8 @@ class ScheduleGenerationState {
     this.scheduleHistory = const [],
     this.isPublishing = false,
     this.isLoadingDashboard = false,
+    this.activeJobId,
+    this.solvingStartedAt,
   });
 
   final GenerationStatus status;
@@ -31,6 +33,8 @@ class ScheduleGenerationState {
   final List<ScheduleSummary> scheduleHistory;
   final bool isPublishing;
   final bool isLoadingDashboard;
+  final String? activeJobId;
+  final DateTime? solvingStartedAt;
 
   bool get isGenerated => status == GenerationStatus.success;
   bool get isSolving => status == GenerationStatus.solving;
@@ -50,6 +54,9 @@ class ScheduleGenerationState {
     List<ScheduleSummary>? scheduleHistory,
     bool? isPublishing,
     bool? isLoadingDashboard,
+    String? activeJobId,
+    DateTime? solvingStartedAt,
+    bool clearActiveJob = false,
   }) {
     return ScheduleGenerationState(
       status: status ?? this.status,
@@ -63,6 +70,10 @@ class ScheduleGenerationState {
       scheduleHistory: scheduleHistory ?? this.scheduleHistory,
       isPublishing: isPublishing ?? this.isPublishing,
       isLoadingDashboard: isLoadingDashboard ?? this.isLoadingDashboard,
+      activeJobId: clearActiveJob ? null : (activeJobId ?? this.activeJobId),
+      solvingStartedAt: clearActiveJob
+          ? null
+          : (solvingStartedAt ?? this.solvingStartedAt),
     );
   }
 
@@ -81,7 +92,9 @@ class ScheduleGenerationState {
         other.targetMonthInfo == targetMonthInfo &&
         listEquals(other.scheduleHistory, scheduleHistory) &&
         other.isPublishing == isPublishing &&
-        other.isLoadingDashboard == isLoadingDashboard;
+        other.isLoadingDashboard == isLoadingDashboard &&
+        other.activeJobId == activeJobId &&
+        other.solvingStartedAt == solvingStartedAt;
   }
 
   @override
@@ -97,5 +110,7 @@ class ScheduleGenerationState {
     Object.hashAll(scheduleHistory),
     isPublishing,
     isLoadingDashboard,
+    activeJobId,
+    solvingStartedAt,
   );
 }

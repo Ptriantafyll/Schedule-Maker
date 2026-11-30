@@ -15,7 +15,13 @@ from fastapi import (
 )
 from sqlmodel import Session
 from src.db.connection import get_session
-from src.schedule.schemas import ScheduleDraftRead, ScheduleSummaryRead, TargetMonthResponse, GenerateFromRosterRequest
+from src.schedule.schemas import (
+    ScheduleDraftRead,
+    ScheduleGenerationJobRead,
+    ScheduleSummaryRead,
+    TargetMonthResponse,
+    GenerateFromRosterRequest,
+)
 from src.schedule import controllers as schedule_controllers
 from src.schedule.schemas import ExcelRosterDiffResponse
 from src.user.models import User as UserModel
@@ -56,15 +62,15 @@ def list_schedules(
 
 @router.post(
     "/generate-from-roster",
-    response_model=ScheduleDraftRead,
-    status_code=status.HTTP_201_CREATED,
+    response_model=ScheduleGenerationJobRead,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 def generate_schedule_from_roster(
     payload: GenerateFromRosterRequest,
     session: Session = Depends(get_session),
     current_user: UserModel = Depends(require_department_admin),
 ):
-    """Generate a monthly duty schedule draft from the department roster."""
+    """Enqueue async monthly duty schedule generation from the department roster."""
     return schedule_controllers.generate_schedule_from_roster_controller(
         session=session,
         target_month=payload.target_month,
@@ -76,8 +82,8 @@ def generate_schedule_from_roster(
 
 @router.post(
     "/generate-from-excel",
-    response_model=ScheduleDraftRead,
-    status_code=status.HTTP_201_CREATED,
+    response_model=ScheduleGenerationJobRead,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 def generate_schedule_from_excel(
     file: UploadFile = File(...),
@@ -129,6 +135,44 @@ def generate_schedule_from_excel(
         sync_roster=sync_roster,
         remove_doctor_ids=parsed_remove_ids,
         ignored_new_doctors=parsed_ignored,
+    )
+
+
+@router.get(
+    "/jobs/active",
+    response_model=ScheduleGenerationJobRead | None,
+    status_code=status.HTTP_200_OK,
+)
+def get_active_generation_job(
+    target_month: str = Query(...),
+    department_id: uuid.UUID | None = Query(None),
+    session: Session = Depends(get_session),
+    current_user: UserModel = Depends(require_department_admin),
+):
+    """Return any in-flight generation job for a department and target month."""
+    return schedule_controllers.get_active_generation_job_controller(
+        session=session,
+        target_month=target_month,
+        department_id=department_id,
+        current_user=current_user,
+    )
+
+
+@router.get(
+    "/jobs/{job_id}",
+    response_model=ScheduleGenerationJobRead,
+    status_code=status.HTTP_200_OK,
+)
+def get_schedule_generation_job(
+    job_id: uuid.UUID,
+    session: Session = Depends(get_session),
+    current_user: UserModel = Depends(require_department_admin),
+):
+    """Fetch the status (and completed draft) of a schedule generation job."""
+    return schedule_controllers.get_schedule_generation_job_controller(
+        session=session,
+        job_id=job_id,
+        current_user=current_user,
     )
 
 

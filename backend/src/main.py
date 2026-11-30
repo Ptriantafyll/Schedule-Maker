@@ -26,7 +26,9 @@ from src.position import routes as position_routes
 from src.user import routes as user_routes
 from src.auth import routes as auth_routes
 from src.schedule import routes as schedule_routes
-from src.db.connection import init_db
+from src.db.connection import engine, init_db
+from src.schedule.service import fail_stale_generation_jobs
+from sqlmodel import Session
 from src.utils.logger import configure_logging, request_fields, request_id_var
 from src.utils.misc import elapsed_ms
 
@@ -47,6 +49,10 @@ async def lifespan(_app_instance: FastAPI):
     """Handles application startup and shutdown lifecycles safely."""
     logger.info("[Startup] Initializing database tables...")
     init_db()
+    with Session(engine) as session:
+        stale_count = fail_stale_generation_jobs(session)
+        if stale_count:
+            logger.warning("[Startup] Marked %s stale schedule generation job(s) as failed", stale_count)
     yield
     logger.info("[Shutdown] Cleaning up server resources...")
 

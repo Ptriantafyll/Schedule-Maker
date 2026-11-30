@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:frontend/features/admin/domain/models/schedule_draft.dart';
 import 'package:skeletonizer/skeletonizer.dart';
@@ -15,6 +16,8 @@ class DraftPreviewCanvas extends StatefulWidget {
     this.isPublishing = false,
     this.onPublishPressed,
     this.isLoading = false,
+    this.isSolving = false,
+    this.solvingStartedAt,
   });
 
   final bool isGenerated;
@@ -25,6 +28,8 @@ class DraftPreviewCanvas extends StatefulWidget {
   final bool isPublishing;
   final VoidCallback? onPublishPressed;
   final bool isLoading;
+  final bool isSolving;
+  final DateTime? solvingStartedAt;
 
   @override
   State<DraftPreviewCanvas> createState() => _DraftPreviewCanvasState();
@@ -33,6 +38,76 @@ class DraftPreviewCanvas extends StatefulWidget {
 class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
   CanvasViewMode _viewMode = CanvasViewMode.calendar;
   int _selectedDay = 1;
+  Timer? _elapsedTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncElapsedTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant DraftPreviewCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isSolving != widget.isSolving) {
+      _syncElapsedTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _elapsedTimer?.cancel();
+    super.dispose();
+  }
+
+  void _syncElapsedTimer() {
+    _elapsedTimer?.cancel();
+    _elapsedTimer = null;
+    if (widget.isSolving) {
+      _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  Widget _buildSolvingBanner(ThemeData theme) {
+    final elapsedSeconds = widget.solvingStartedAt != null
+        ? DateTime.now()
+            .difference(widget.solvingStartedAt!)
+            .inSeconds
+            .clamp(0, 3600)
+        : 0;
+    return Container(
+      width: double.infinity,
+      color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Generating schedule in the background... (${elapsedSeconds}s elapsed)',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const LinearProgressIndicator(),
+        ],
+      ),
+    );
+  }
   static final _skeletonDraft = ScheduleDraft(
     id: 'skeleton',
     targetMonth: '2026-11',
@@ -142,6 +217,19 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
   }
 
   Widget _buildSummaryBar(ThemeData theme, ScheduleDraft draft) {
+    final isOptimal = draft.solverStatus.toUpperCase() == 'OPTIMAL';
+    final badgeBg = widget.isLoading
+        ? theme.colorScheme.surfaceContainerHighest
+        : (isOptimal
+              ? Colors.green.withValues(alpha: 0.15)
+              : Colors.amber.shade50);
+    final badgeBorder = widget.isLoading
+        ? theme.colorScheme.outlineVariant
+        : (isOptimal ? Colors.green.shade600 : Colors.amber.shade700);
+    final badgeText = widget.isLoading
+        ? theme.colorScheme.onSurfaceVariant
+        : (isOptimal ? Colors.green.shade800 : Colors.amber.shade900);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Wrap(
@@ -149,26 +237,23 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: widget.isLoading
-                  ? theme.colorScheme.surfaceContainerHighest
-                  : Colors.green.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: widget.isLoading
-                    ? theme.colorScheme.outlineVariant
-                    : Colors.green.shade600,
+          Tooltip(
+            message: isOptimal
+                ? 'Mathematically optimal schedule within solver tolerance.'
+                : 'Valid schedule returned early after reaching the solver plateau or time limit.',
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: badgeBorder),
               ),
-            ),
-            child: Text(
-              draft.solverStatus,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: widget.isLoading
-                    ? theme.colorScheme.onSurfaceVariant
-                    : Colors.green.shade800,
-                fontWeight: FontWeight.bold,
+              child: Text(
+                draft.solverStatus,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: badgeText,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -585,6 +670,10 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
                 ),
               ),
               const Divider(height: 1),
+              if (widget.isSolving) ...[
+                _buildSolvingBanner(theme),
+                const Divider(height: 1),
+              ],
               if (!hasDraft)
                 _buildEmptyState(context)
               else if (effectiveDraft != null)

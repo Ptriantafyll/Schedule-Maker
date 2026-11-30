@@ -587,7 +587,7 @@ class ShiftScheduler:  # pylint: disable=too-many-instance-attributes
         self.solver.parameters.num_search_workers = min(os.cpu_count() or 4, 8)
         self.solver.parameters.relative_gap_limit = 0.02
 
-        plateau_cb = _PlateauStopCallback(plateau_seconds=8.0)
+        plateau_cb = _PlateauStopCallback(plateau_seconds=20.0)
         try:
             status = self.solver.solve(self.model, plateau_cb)
         finally:

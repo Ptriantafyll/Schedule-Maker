@@ -9,10 +9,10 @@ from fastapi import HTTPException, status
 from sqlmodel import Session
 
 from src.user.models import User as UserModel, UserRole
-from src.schedule.models import ScheduleDraft
+from src.schedule.models import ScheduleDraft, ScheduleGenerationJob
 from src.schedule import repository as schedule_repository
 from src.schedule import service as schedule_service
-from src.schedule.schemas import ExcelRosterDiffResponse
+from src.schedule.schemas import ExcelRosterDiffResponse, ScheduleDraftRead, ScheduleGenerationJobRead
 
 
 def _resolve_and_verify_department(
@@ -100,11 +100,8 @@ def generate_schedule_from_excel_controller(
     sync_roster: bool = False,
     remove_doctor_ids: list[uuid.UUID] | None = None,
     ignored_new_doctors: list[str] | None = None,
-) -> ScheduleDraft:
-    """Generate a schedule draft from Excel file bytes.
-
-    Validates file extension, tenant scope, and translates domain ValueError into HTTP 400.
-    """
+) -> ScheduleGenerationJob:
+    """Validate Excel file and enqueue an asynchronous schedule generation job."""
     actual_filename = filename or source_filename or "schedule.xlsx"
     if not actual_filename.endswith(".xlsx"):
         raise HTTPException(
@@ -115,7 +112,7 @@ def generate_schedule_from_excel_controller(
     dept_id = _resolve_and_verify_department(current_user, department_id)
 
     try:
-        return schedule_service.generate_schedule_from_excel(
+        return schedule_service.enqueue_schedule_generation_from_excel(
             session=session,
             file_bytes=file_bytes,
             department_id=dept_id,
@@ -256,15 +253,15 @@ def generate_schedule_from_roster_controller(
     department_id: uuid.UUID | None = None,
     current_user: UserModel | None = None,
     country_code: str | None = None,
-) -> ScheduleDraft:
-    """Generates a schedule from department roster."""
+) -> ScheduleGenerationJob:
+    """Validates department roster and enqueues an async schedule generation job."""
     dept_id = _resolve_and_verify_department(
         current_user=current_user,
         requested_department_id=department_id,
     )
 
     try:
-        draft = schedule_service.generate_schedule_from_roster(
+        return schedule_service.enqueue_schedule_generation_from_roster(
             session=session,
             department_id=dept_id,
             target_month=target_month,
@@ -276,7 +273,47 @@ def generate_schedule_from_roster_controller(
             detail=str(exc)
         ) from exc
 
-    return draft
+
+def get_schedule_generation_job_controller(
+    session: Session,
+    job_id: uuid.UUID,
+    current_user: UserModel | None = None,
+) -> ScheduleGenerationJobRead:
+    """Fetch a schedule generation job and embedded draft (if succeeded) with tenant validation."""
+    job, draft = schedule_service.get_schedule_generation_job(session=session, job_id=job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Schedule generation job not found.",
+        )
+
+    _resolve_and_verify_department(
+        current_user=current_user,
+        requested_department_id=job.department_id,
+    )
+
+    job_read = ScheduleGenerationJobRead.model_validate(job)
+    if draft is not None:
+        job_read.draft = ScheduleDraftRead.model_validate(draft)
+    return job_read
+
+
+def get_active_generation_job_controller(
+    session: Session,
+    target_month: str,
+    department_id: uuid.UUID | None = None,
+    current_user: UserModel | None = None,
+) -> ScheduleGenerationJob | None:
+    """Return any in-flight generation job for the authorized department and target month."""
+    dept_id = _resolve_and_verify_department(
+        current_user=current_user,
+        requested_department_id=department_id,
+    )
+    return schedule_service.get_active_generation_job(
+        session=session,
+        department_id=dept_id,
+        target_month=target_month,
+    )
 
 
 def preview_excel_roster_diff_controller(

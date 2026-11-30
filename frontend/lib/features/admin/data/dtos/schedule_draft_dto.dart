@@ -33,10 +33,7 @@ class ScheduleAssignmentDto {
       throw const FormatException('Missing required "doctor_name" in assignment JSON');
     }
 
-    final doctorEmail = json['doctor_email'];
-    if (doctorEmail == null || doctorEmail is! String) {
-      throw const FormatException('Missing required "doctor_email" in assignment JSON');
-    }
+    final doctorEmail = (json['doctor_email'] as String?) ?? '';
 
     final position = json['position'];
     if (position == null || position is! String) {

@@ -21,7 +21,7 @@ void main() {
 
       expect(find.text('November 2023'), findsOneWidget);
       expect(find.text('Ready to Generate'), findsOneWidget);
-      expect(find.textContaining('~45 seconds'), findsOneWidget);
+      expect(find.textContaining('runs in the background'), findsOneWidget);
       expect(find.text('Generate Schedule'), findsOneWidget);
       expect(find.byIcon(Icons.auto_awesome), findsOneWidget);
     });

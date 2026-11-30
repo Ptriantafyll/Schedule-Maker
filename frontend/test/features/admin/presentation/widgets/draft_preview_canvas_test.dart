@@ -53,6 +53,8 @@ void main() {
     bool isPublishing = false,
     VoidCallback? onPublishPressed,
     bool isLoading = false,
+    bool isSolving = false,
+    DateTime? solvingStartedAt,
   }) {
     return MaterialApp(
       home: Scaffold(
@@ -66,6 +68,8 @@ void main() {
             isPublishing: isPublishing,
             onPublishPressed: onPublishPressed,
             isLoading: isLoading,
+            isSolving: isSolving,
+            solvingStartedAt: solvingStartedAt,
           ),
         ),
       ),
@@ -467,6 +471,46 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Awaiting Generation'), findsOneWidget);
+    });
+
+    testWidgets('shows solving progress banner when isSolving is true', (tester) async {
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          isSolving: true,
+          solvingStartedAt: DateTime.now().subtract(const Duration(seconds: 5)),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.textContaining('Generating schedule in the background'), findsOneWidget);
+    });
+
+    testWidgets('styles FEASIBLE solverStatus distinctly from OPTIMAL with amber badge', (tester) async {
+      final feasibleDraft = ScheduleDraft(
+        id: sampleDraft.id,
+        departmentId: sampleDraft.departmentId,
+        targetMonth: sampleDraft.targetMonth,
+        sourceFilename: sampleDraft.sourceFilename,
+        totalDuties: sampleDraft.totalDuties,
+        solverStatus: 'FEASIBLE',
+        status: sampleDraft.status,
+        assignments: sampleDraft.assignments,
+        unavailabilities: sampleDraft.unavailabilities,
+        createdAt: sampleDraft.createdAt,
+        updatedAt: sampleDraft.updatedAt,
+      );
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          isGenerated: true,
+          draft: feasibleDraft,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final badgeText = tester.widget<Text>(find.text('FEASIBLE'));
+      expect(badgeText.style?.color, equals(Colors.amber.shade900));
     });
   });
 }

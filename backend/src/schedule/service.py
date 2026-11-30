@@ -3,7 +3,10 @@ Service layer for schedule operations and CP-SAT solver orchestration.
 """
 
 import io
-from typing import Optional
+import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from typing import Callable, Optional
 import uuid
 import datetime
 import calendar
@@ -17,7 +20,7 @@ from ortools.sat.python import cp_model
 from src.department import repository as department_repository
 from src.models import Department, ScheduleConfig
 from src.scheduler import ShiftScheduler
-from src.schedule.models import ScheduleDraft
+from src.schedule.models import ScheduleDraft, ScheduleGenerationJob
 from src.schedule.excel_parser import parse_excel_schedule_workbook
 from src.schedule.roster_assembler import assemble_department_from_db
 from src.schedule import repository as schedule_repository
@@ -33,6 +36,10 @@ from src.team.models import Team as TeamModel
 from src.shift.models import Shift as ShiftModel, ShiftAssignment as ShiftAssignmentModel
 from src.shift.schemas import ShiftCreate
 from src.schedule.schemas import ExcelRosterDiffResponse, MissingDoctorDiffItem, NewDoctorDiffItem
+
+logger = logging.getLogger(__name__)
+_generation_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="schedule-solver")
+_job_enqueue_lock = threading.Lock()
 
 
 def _norm(s: str) -> str:
@@ -389,6 +396,235 @@ def generate_schedule_from_roster(
         source_filename="Current Department Roster",
         country_code=country_code,
     )
+
+
+def _prepare_excel_domain(
+    session: Session,
+    file_bytes: bytes,
+    department_id: uuid.UUID,
+    target_month: str,
+    config_override: Optional[ScheduleConfig] = None,
+    sync_roster: bool = False,
+    ignored_new_doctors: Optional[list[str]] = None,
+) -> Department:
+    """Validates department, parses Excel workbook, and prunes ignored doctors."""
+    department = department_repository.get_department_by_id_global(
+        session=session,
+        department_id=department_id,
+    )
+    if not department or department.is_deleted:
+        raise ValueError(f"Department not found: {department_id}")
+
+    dept_domain = parse_excel_schedule_workbook(file_bytes, department.name, target_month)
+    if config_override:
+        dept_domain.config = config_override
+
+    if sync_roster and ignored_new_doctors:
+        ignored_set = {_norm(name) for name in ignored_new_doctors}
+        for team in dept_domain.teams:
+            team.doctors = [d for d in team.doctors if _norm(d.name) not in ignored_set]
+        dept_domain.teamless_doctors = [
+            d for d in dept_domain.teamless_doctors if _norm(d.name) not in ignored_set
+        ]
+        for pos in dept_domain.positions:
+            pos.eligible_doctors = [
+                d for d in pos.eligible_doctors if _norm(d.name) not in ignored_set
+            ]
+        dept_domain.doctor_order = [
+            d for d in dept_domain.doctor_order if _norm(d.name) not in ignored_set
+        ]
+    return dept_domain
+
+
+def _run_generation_job(
+    job_id: uuid.UUID,
+    bind,
+    work_fn: Callable[[Session], ScheduleDraft],
+) -> None:
+    """Executes a queued schedule generation job inside a dedicated DB session."""
+    with Session(bind) as worker_session:
+        job = schedule_repository.get_generation_job_by_id(worker_session, job_id)
+        if not job:
+            return
+        job.status = "running"
+        job.started_at = datetime.datetime.now(datetime.timezone.utc)
+        schedule_repository.update_generation_job(worker_session, job)
+
+        try:
+            draft = work_fn(worker_session)
+            job.status = "succeeded"
+            job.draft_id = draft.id
+            job.completed_at = datetime.datetime.now(datetime.timezone.utc)
+            schedule_repository.update_generation_job(worker_session, job)
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.exception("Schedule generation job %s failed", job_id)
+            worker_session.rollback()
+            failed_job = schedule_repository.get_generation_job_by_id(worker_session, job_id)
+            if failed_job:
+                failed_job.status = "failed"
+                failed_job.error_message = str(exc)
+                failed_job.completed_at = datetime.datetime.now(datetime.timezone.utc)
+                schedule_repository.update_generation_job(worker_session, failed_job)
+
+
+def enqueue_schedule_generation_from_roster(
+    session: Session,
+    department_id: uuid.UUID,
+    target_month: str,
+    config_override: Optional[ScheduleConfig] = None,
+    country_code: Optional[str] = "GR",
+) -> ScheduleGenerationJob:
+    """Validates roster, deduplicates active jobs, and enqueues background solving."""
+    with _job_enqueue_lock:
+        existing = schedule_repository.get_active_generation_job_for_department_month(
+            session=session,
+            department_id=department_id,
+            target_month=target_month,
+        )
+        if existing:
+            return existing
+
+        dept_domain = assemble_department_from_db(
+            session=session,
+            department_id=department_id,
+            target_month=target_month,
+            config_override=config_override,
+        )
+        job = schedule_repository.create_generation_job(
+            session,
+            ScheduleGenerationJob(
+                department_id=department_id,
+                target_month=target_month,
+                mode="roster",
+                source_filename="Current Department Roster",
+                status="pending",
+            ),
+        )
+        bind = session.get_bind()
+        _generation_executor.submit(
+            _run_generation_job,
+            job.id,
+            bind,
+            lambda s: _solve_and_persist_draft(
+                session=s,
+                department_id=department_id,
+                dept_domain=dept_domain,
+                target_month=target_month,
+                source_filename="Current Department Roster",
+                country_code=country_code,
+            ),
+        )
+        return job
+
+
+def enqueue_schedule_generation_from_excel(
+    session: Session,
+    file_bytes: bytes,
+    department_id: uuid.UUID,
+    target_month: str,
+    source_filename: str = "schedule.xlsx",
+    config_override: Optional[ScheduleConfig] = None,
+    country_code: Optional[str] = "GR",
+    sync_roster: bool = False,
+    remove_doctor_ids: Optional[list[uuid.UUID]] = None,
+    ignored_new_doctors: Optional[list[str]] = None,
+) -> ScheduleGenerationJob:
+    """Validates Excel workbook, deduplicates active jobs, and enqueues background solving."""
+    with _job_enqueue_lock:
+        existing = schedule_repository.get_active_generation_job_for_department_month(
+            session=session,
+            department_id=department_id,
+            target_month=target_month,
+        )
+        if existing:
+            return existing
+
+        dept_domain = _prepare_excel_domain(
+            session=session,
+            file_bytes=file_bytes,
+            department_id=department_id,
+            target_month=target_month,
+            config_override=config_override,
+            sync_roster=sync_roster,
+            ignored_new_doctors=ignored_new_doctors,
+        )
+        job = schedule_repository.create_generation_job(
+            session,
+            ScheduleGenerationJob(
+                department_id=department_id,
+                target_month=target_month,
+                mode="excel",
+                source_filename=source_filename,
+                status="pending",
+            ),
+        )
+
+        def _excel_work(worker_session: Session) -> ScheduleDraft:
+            if sync_roster and remove_doctor_ids:
+                for doc_id in remove_doctor_ids:
+                    doc = doctor_repository.get_doctor_by_id_for_department(
+                        session=worker_session,
+                        doctor_id=doc_id,
+                        department_id=department_id,
+                    )
+                    if doc and not doc.is_deleted:
+                        doc.is_deleted = True
+                        doc.updated_at = datetime.datetime.now(datetime.timezone.utc)
+                        worker_session.add(doc)
+                worker_session.flush()
+            if sync_roster:
+                _sync_roster_from_domain_to_db(
+                    session=worker_session,
+                    department_id=department_id,
+                    dept_domain=dept_domain,
+                )
+            return _solve_and_persist_draft(
+                session=worker_session,
+                department_id=department_id,
+                dept_domain=dept_domain,
+                target_month=target_month,
+                source_filename=source_filename,
+                country_code=country_code,
+                draft_status="draft" if sync_roster else "one_time",
+            )
+
+        bind = session.get_bind()
+        _generation_executor.submit(_run_generation_job, job.id, bind, _excel_work)
+        return job
+
+
+def get_schedule_generation_job(
+    session: Session,
+    job_id: uuid.UUID,
+) -> tuple[Optional[ScheduleGenerationJob], Optional[ScheduleDraft]]:
+    """Fetches a ScheduleGenerationJob and its resulting ScheduleDraft if succeeded."""
+    job = schedule_repository.get_generation_job_by_id(session, job_id)
+    if not job:
+        return None, None
+    draft = (
+        schedule_repository.get_schedule_draft_by_id(session, job.draft_id)
+        if job.draft_id
+        else None
+    )
+    return job, draft
+
+
+def get_active_generation_job(
+    session: Session,
+    department_id: uuid.UUID,
+    target_month: str,
+) -> Optional[ScheduleGenerationJob]:
+    """Returns any active pending/running generation job for department and month."""
+    return schedule_repository.get_active_generation_job_for_department_month(
+        session=session,
+        department_id=department_id,
+        target_month=target_month,
+    )
+
+
+def fail_stale_generation_jobs(session: Session) -> int:
+    """Marks orphaned pending/running generation jobs as failed on startup."""
+    return schedule_repository.fail_stale_generation_jobs(session)
 
 
 def _populate_doctor_day_cell(

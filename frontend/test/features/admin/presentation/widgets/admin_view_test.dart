@@ -9,6 +9,7 @@ import 'package:frontend/core/network/api_exception.dart';
 import 'package:frontend/features/admin/data/repositories/schedule_draft_repository.dart';
 import 'package:frontend/features/admin/domain/models/excel_roster_diff.dart';
 import 'package:frontend/features/admin/domain/models/schedule_draft.dart';
+import 'package:frontend/features/admin/domain/models/schedule_generation_job.dart';
 import 'package:frontend/features/admin/domain/models/schedule_summary.dart';
 import 'package:frontend/features/admin/domain/models/target_month_info.dart';
 import 'package:frontend/features/admin/presentation/widgets/admin_view.dart';
@@ -51,6 +52,9 @@ base class FakePlatformFile extends PlatformFile {
 
 class FakeAdminViewScheduleDraftRepository implements ScheduleDraftRepository {
   ScheduleDraft? draftToReturn;
+  ScheduleGenerationJob? initialJobToReturn;
+  ScheduleGenerationJob? activeJobToReturn;
+  final List<ScheduleGenerationJob> pollJobResponses = [];
   List<int> exportBytesToReturn = [1, 2, 3];
   Object? errorToThrow;
   int getActiveDraftCallCount = 0;
@@ -67,8 +71,27 @@ class FakeAdminViewScheduleDraftRepository implements ScheduleDraftRepository {
   List<String>? capturedIgnoredNewDoctors;
   String? capturedDraftId;
 
+  ScheduleGenerationJob _completedJob({
+    required String mode,
+    required String sourceFilename,
+  }) {
+    final draft = draftToReturn ?? _createSampleDraft();
+    return ScheduleGenerationJob(
+      id: 'job-101',
+      departmentId: draft.departmentId,
+      targetMonth: draft.targetMonth,
+      mode: mode,
+      sourceFilename: sourceFilename,
+      status: 'succeeded',
+      draftId: draft.id,
+      draft: draft,
+      createdAt: draft.createdAt,
+      completedAt: draft.createdAt,
+    );
+  }
+
   @override
-  Future<ScheduleDraft> generateFromExcel({
+  Future<ScheduleGenerationJob> generateFromExcel({
     required PlatformFile file,
     required String targetMonth,
     String? departmentId,
@@ -82,7 +105,8 @@ class FakeAdminViewScheduleDraftRepository implements ScheduleDraftRepository {
     capturedRemoveDoctorIds = removeDoctorIds;
     capturedIgnoredNewDoctors = ignoredNewDoctors;
     if (errorToThrow != null) throw errorToThrow!;
-    return draftToReturn ?? _createSampleDraft();
+    return initialJobToReturn ??
+        _completedJob(mode: 'excel', sourceFilename: file.name);
   }
 
   @override
@@ -115,14 +139,39 @@ class FakeAdminViewScheduleDraftRepository implements ScheduleDraftRepository {
   }
 
   @override
-  Future<ScheduleDraft> generateFromRoster({
+  Future<ScheduleGenerationJob> generateFromRoster({
     required String targetMonth,
     String? departmentId,
     String? countryCode,
   }) async {
     generateFromRosterCallCount++;
     if (errorToThrow != null) throw errorToThrow!;
-    return draftToReturn ?? _createSampleDraft();
+    return initialJobToReturn ??
+        _completedJob(
+          mode: 'roster',
+          sourceFilename: 'Current Department Roster',
+        );
+  }
+
+  @override
+  Future<ScheduleGenerationJob> getGenerationJob({required String jobId}) async {
+    if (errorToThrow != null) throw errorToThrow!;
+    if (pollJobResponses.isNotEmpty) {
+      return pollJobResponses.removeAt(0);
+    }
+    return _completedJob(
+      mode: 'roster',
+      sourceFilename: 'Current Department Roster',
+    );
+  }
+
+  @override
+  Future<ScheduleGenerationJob?> getActiveGenerationJob({
+    required String targetMonth,
+    String? departmentId,
+  }) async {
+    if (errorToThrow != null) throw errorToThrow!;
+    return activeJobToReturn;
   }
 
   @override
@@ -186,6 +235,9 @@ void main() {
         currentUserProvider.overrideWithValue(user),
         scheduleDraftRepositoryProvider.overrideWithValue(
           repository ?? FakeAdminViewScheduleDraftRepository(),
+        ),
+        scheduleGenerationPollIntervalProvider.overrideWithValue(
+          const Duration(milliseconds: 20),
         ),
       ],
     );
@@ -679,6 +731,79 @@ void main() {
 
         expect(fakeRepo.publishScheduleDraftCallCount, equals(1));
         expect(find.textContaining('published successfully'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'displays inline dismissible error banner and allows dismissing it',
+      (tester) async {
+        final fakeRepo = FakeAdminViewScheduleDraftRepository()
+          ..errorToThrow = const ApiException(
+            type: ApiErrorType.server,
+            message: 'Persistent error banner message',
+            statusCode: 500,
+          );
+        final container = createContainer(repository: fakeRepo);
+
+        await tester.pumpWidget(
+          wrapInApp(container: container, child: const AdminView()),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Persistent error banner message'), findsOneWidget);
+        await tester.tap(find.byTooltip('Dismiss error'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Persistent error banner message'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'resumes active background job on startup and updates UI when polling finishes',
+      (tester) async {
+        final now = DateTime.parse('2026-11-01T08:00:00.000Z');
+        final sampleDraft = FakeAdminViewScheduleDraftRepository._createSampleDraft();
+        final fakeRepo = FakeAdminViewScheduleDraftRepository()
+          ..activeJobToReturn = ScheduleGenerationJob(
+            id: 'job-bg-1',
+            departmentId: 'dept-er',
+            targetMonth: '2026-11',
+            mode: 'roster',
+            sourceFilename: 'Current Department Roster',
+            status: 'running',
+            createdAt: now,
+            startedAt: now,
+          )
+          ..pollJobResponses.add(
+            ScheduleGenerationJob(
+              id: 'job-bg-1',
+              departmentId: 'dept-er',
+              targetMonth: '2026-11',
+              mode: 'roster',
+              sourceFilename: 'Current Department Roster',
+              status: 'succeeded',
+              draftId: sampleDraft.id,
+              draft: sampleDraft,
+              createdAt: now,
+              completedAt: now,
+            ),
+          );
+        final container = createContainer(repository: fakeRepo);
+
+        await tester.pumpWidget(
+          wrapInApp(container: container, child: const AdminView()),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.textContaining('Generating schedule in the background'), findsOneWidget);
+
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pumpAndSettle();
+
+        expect(find.text('OPTIMAL'), findsOneWidget);
+        expect(find.text('Dr. Gregory House'), findsOneWidget);
+        expect(find.text('Schedule generated from current roster'), findsOneWidget);
       },
     );
   });

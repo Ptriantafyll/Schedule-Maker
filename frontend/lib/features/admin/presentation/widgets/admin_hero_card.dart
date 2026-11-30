@@ -126,7 +126,7 @@ class AdminHeroCard extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                'Algorithm is primed with all staff requests, leave approvals, and coverage requirements. Estimated processing time: ~45 seconds.',
+                'Algorithm is primed with all staff requests, leave approvals, and coverage requirements. Generation runs in the background and updates automatically.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),

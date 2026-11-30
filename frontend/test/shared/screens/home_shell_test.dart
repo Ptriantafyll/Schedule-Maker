@@ -8,6 +8,7 @@ import 'package:frontend/features/admin/domain/models/roster_doctor.dart';
 import 'package:frontend/features/admin/domain/models/roster_position.dart';
 import 'package:frontend/features/admin/domain/models/roster_team.dart';
 import 'package:frontend/features/admin/domain/models/schedule_draft.dart';
+import 'package:frontend/features/admin/domain/models/schedule_generation_job.dart';
 import 'package:frontend/features/admin/domain/models/schedule_summary.dart';
 import 'package:frontend/features/admin/domain/models/target_month_info.dart';
 import 'package:frontend/features/admin/presentation/widgets/admin_hero_card.dart';
@@ -66,7 +67,7 @@ class FakeShellScheduleDraftRepository implements ScheduleDraftRepository {
   Future<List<int>> exportExcel({required String draftId}) async => const [];
 
   @override
-  Future<ScheduleDraft> generateFromExcel({
+  Future<ScheduleGenerationJob> generateFromExcel({
     required PlatformFile file,
     required String targetMonth,
     String? departmentId,
@@ -77,11 +78,21 @@ class FakeShellScheduleDraftRepository implements ScheduleDraftRepository {
   }) => throw UnimplementedError();
 
   @override
-  Future<ScheduleDraft> generateFromRoster({
+  Future<ScheduleGenerationJob> generateFromRoster({
     required String targetMonth,
     String? departmentId,
     String? countryCode,
   }) => throw UnimplementedError();
+
+  @override
+  Future<ScheduleGenerationJob> getGenerationJob({required String jobId}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ScheduleGenerationJob?> getActiveGenerationJob({
+    required String targetMonth,
+    String? departmentId,
+  }) async => null;
 
   @override
   Future<ExcelRosterDiff> previewExcelRosterDiff({

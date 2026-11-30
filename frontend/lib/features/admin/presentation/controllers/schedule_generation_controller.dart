@@ -1,17 +1,165 @@
+import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/core/network/api_exception.dart';
 import 'package:frontend/features/admin/data/repositories/schedule_draft_repository.dart';
 import 'package:frontend/features/admin/domain/models/excel_roster_diff.dart';
 import 'package:frontend/features/admin/domain/models/schedule_draft.dart';
+import 'package:frontend/features/admin/domain/models/schedule_generation_job.dart';
 import 'package:frontend/features/admin/presentation/state/schedule_generation_state.dart';
 
 export 'package:frontend/features/admin/presentation/state/schedule_generation_state.dart';
 
+final scheduleGenerationPollIntervalProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 2),
+);
+
 class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
+  Timer? _pollTimer;
+  int _pollToken = 0;
+  int _consecutivePollErrors = 0;
+
   @override
-  ScheduleGenerationState build() =>
-      const ScheduleGenerationState(isLoadingDashboard: true);
+  ScheduleGenerationState build() {
+    ref.onDispose(_cancelPolling);
+    return const ScheduleGenerationState(isLoadingDashboard: true);
+  }
+
+  void _cancelPolling() {
+    _pollToken++;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _consecutivePollErrors = 0;
+  }
+
+  Future<void> _handleJobResponse(
+    ScheduleGenerationJob job, {
+    required String source,
+    String? departmentId,
+  }) async {
+    if (!job.isActive) {
+      await _applyCompletedJob(job, source: source, departmentId: departmentId);
+      return;
+    }
+
+    _cancelPolling();
+    final token = _pollToken;
+    state = state.copyWith(
+      status: GenerationStatus.solving,
+      activeJobId: job.id,
+      solvingStartedAt: job.startedAt ?? job.createdAt,
+      clearError: true,
+    );
+    _scheduleNextPoll(
+      token: token,
+      jobId: job.id,
+      source: source,
+      departmentId: departmentId,
+    );
+  }
+
+  void _scheduleNextPoll({
+    required int token,
+    required String jobId,
+    required String source,
+    String? departmentId,
+  }) {
+    final interval = ref.read(scheduleGenerationPollIntervalProvider);
+    _pollTimer?.cancel();
+    _pollTimer = Timer(interval, () {
+      _pollOnce(
+        token: token,
+        jobId: jobId,
+        source: source,
+        departmentId: departmentId,
+      );
+    });
+  }
+
+  Future<void> _pollOnce({
+    required int token,
+    required String jobId,
+    required String source,
+    String? departmentId,
+  }) async {
+    if (token != _pollToken) return;
+    try {
+      final repository = ref.read(scheduleDraftRepositoryProvider);
+      final job = await repository.getGenerationJob(jobId: jobId);
+      if (token != _pollToken) return;
+      _consecutivePollErrors = 0;
+
+      if (job.isActive) {
+        _scheduleNextPoll(
+          token: token,
+          jobId: jobId,
+          source: source,
+          departmentId: departmentId,
+        );
+        return;
+      }
+
+      await _applyCompletedJob(job, source: source, departmentId: departmentId);
+    } catch (e) {
+      if (token != _pollToken) return;
+      _consecutivePollErrors++;
+      if (_consecutivePollErrors < 3) {
+        _scheduleNextPoll(
+          token: token,
+          jobId: jobId,
+          source: source,
+          departmentId: departmentId,
+        );
+        return;
+      }
+      _cancelPolling();
+      state = state.copyWith(
+        status: GenerationStatus.error,
+        errorMessage: extractApiErrorMessage(e),
+        clearActiveJob: true,
+      );
+    }
+  }
+
+  Future<void> _applyCompletedJob(
+    ScheduleGenerationJob job, {
+    required String source,
+    String? departmentId,
+  }) async {
+    _cancelPolling();
+    if (job.isSucceeded) {
+      final repository = ref.read(scheduleDraftRepositoryProvider);
+      final draft =
+          job.draft ??
+          await repository.getActiveDraft(
+            targetMonth: job.targetMonth,
+            departmentId: departmentId,
+          );
+      var history = state.scheduleHistory;
+      try {
+        history = await repository.fetchScheduleHistory(
+          departmentId: departmentId,
+        );
+      } catch (_) {}
+
+      state = state.copyWith(
+        status: GenerationStatus.success,
+        draft: draft,
+        source: source.isNotEmpty ? source : job.sourceFilename,
+        generatedAt: draft?.createdAt ?? job.completedAt ?? DateTime.now(),
+        scheduleHistory: history,
+        clearActiveJob: true,
+        clearError: true,
+      );
+      return;
+    }
+
+    state = state.copyWith(
+      status: GenerationStatus.error,
+      errorMessage: job.errorMessage ?? 'Schedule generation failed.',
+      clearActiveJob: true,
+    );
+  }
 
   Future<void> loadActiveDraft({
     required String targetMonth,
@@ -33,6 +181,30 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
         clearDraft: true,
       );
     }
+  }
+
+  Future<void> _loadDraftOrResumeActiveJob({
+    required String targetMonth,
+    String? departmentId,
+  }) async {
+    final repository = ref.read(scheduleDraftRepositoryProvider);
+    final activeJob = await repository.getActiveGenerationJob(
+      targetMonth: targetMonth,
+      departmentId: departmentId,
+    );
+    if (activeJob != null && activeJob.isActive) {
+      await _handleJobResponse(
+        activeJob,
+        source: activeJob.sourceFilename,
+        departmentId: departmentId,
+      );
+      return;
+    }
+
+    await loadActiveDraft(
+      targetMonth: targetMonth,
+      departmentId: departmentId,
+    );
   }
 
   void _applyLoadedDraft(ScheduleDraft? draft) {
@@ -59,7 +231,12 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
     List<String>? removeDoctorIds,
     List<String>? ignoredNewDoctors,
   }) async {
-    state = state.copyWith(status: GenerationStatus.solving, clearError: true);
+    _cancelPolling();
+    state = state.copyWith(
+      status: GenerationStatus.solving,
+      solvingStartedAt: DateTime.now(),
+      clearError: true,
+    );
 
     final effectiveTargetMonth = (targetMonth != null && targetMonth.isNotEmpty)
         ? targetMonth
@@ -67,7 +244,7 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
 
     try {
       final repository = ref.read(scheduleDraftRepositoryProvider);
-      final draft = await repository.generateFromExcel(
+      final job = await repository.generateFromExcel(
         file: file,
         targetMonth: effectiveTargetMonth,
         departmentId: departmentId,
@@ -75,17 +252,17 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
         removeDoctorIds: removeDoctorIds,
         ignoredNewDoctors: ignoredNewDoctors,
       );
-      state = state.copyWith(
-        status: GenerationStatus.success,
-        draft: draft,
+      await _handleJobResponse(
+        job,
         source: file.name,
-        generatedAt: draft.createdAt,
+        departmentId: departmentId,
       );
     } catch (e) {
       state = state.copyWith(
         status: GenerationStatus.error,
         errorMessage: extractApiErrorMessage(e),
         clearDraft: true,
+        clearActiveJob: true,
       );
     }
   }
@@ -142,7 +319,12 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
     String? departmentId,
     String? countryCode,
   }) async {
-    state = state.copyWith(status: GenerationStatus.solving, clearError: true);
+    _cancelPolling();
+    state = state.copyWith(
+      status: GenerationStatus.solving,
+      solvingStartedAt: DateTime.now(),
+      clearError: true,
+    );
 
     final effectiveTargetMonth = (targetMonth != null && targetMonth.isNotEmpty)
         ? targetMonth
@@ -150,22 +332,22 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
 
     try {
       final repository = ref.read(scheduleDraftRepositoryProvider);
-      final draft = await repository.generateFromRoster(
+      final job = await repository.generateFromRoster(
         targetMonth: effectiveTargetMonth,
         countryCode: countryCode,
         departmentId: departmentId,
       );
 
-      state = state.copyWith(
-        status: GenerationStatus.success,
-        generatedAt: DateTime.now(),
-        draft: draft,
+      await _handleJobResponse(
+        job,
         source: 'Current Department Roster',
+        departmentId: departmentId,
       );
     } catch (e) {
       state = state.copyWith(
         status: GenerationStatus.error,
         errorMessage: extractApiErrorMessage(e),
+        clearActiveJob: true,
       );
     }
   }
@@ -187,7 +369,7 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
         scheduleHistory: history,
       );
 
-      await loadActiveDraft(
+      await _loadDraftOrResumeActiveJob(
         targetMonth: targetMonthInfo.nextTargetMonth,
         departmentId: departmentId,
       );
@@ -241,21 +423,40 @@ class ScheduleGenerationController extends Notifier<ScheduleGenerationState> {
   }
 
   Future<void> selectMonth(String targetMonth, {String? departmentId}) async {
+    _cancelPolling();
     state = state.copyWith(
       isLoadingDashboard: true,
       selectedMonth: targetMonth,
+      clearActiveJob: true,
     );
     try {
-      await loadActiveDraft(
+      await _loadDraftOrResumeActiveJob(
         targetMonth: targetMonth,
         departmentId: departmentId,
+      );
+    } catch (e) {
+      state = state.copyWith(
+        status: GenerationStatus.error,
+        errorMessage: extractApiErrorMessage(e),
       );
     } finally {
       state = state.copyWith(isLoadingDashboard: false);
     }
   }
 
+  void dismissError() {
+    if (state.status == GenerationStatus.error) {
+      state = state.copyWith(
+        status: state.draft != null
+            ? GenerationStatus.success
+            : GenerationStatus.idle,
+        clearError: true,
+      );
+    }
+  }
+
   void reset() {
+    _cancelPolling();
     state = const ScheduleGenerationState();
   }
 }

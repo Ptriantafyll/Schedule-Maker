@@ -75,15 +75,6 @@ class _AdminViewState extends ConsumerState<AdminView> {
           targetMonth: genState.selectedMonth,
           departmentId: user?.departmentId,
         );
-
-    if (!mounted) return;
-
-    final currentState = ref.read(scheduleGenerationControllerProvider);
-    if (currentState.status == GenerationStatus.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Schedule generated from current roster')),
-      );
-    }
   }
 
   Future<void> _generateFromExcelUpload() async {
@@ -147,15 +138,6 @@ class _AdminViewState extends ConsumerState<AdminView> {
           removeDoctorIds: removeDoctorIds,
           ignoredNewDoctors: ignoredNewDoctors,
         );
-
-    if (!mounted) return;
-
-    final currentState = ref.read(scheduleGenerationControllerProvider);
-    if (currentState.status == GenerationStatus.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Schedule generated from ${selection.file.name}')),
-      );
-    }
   }
 
   Future<void> _handleExportPressed() async {
@@ -243,14 +225,14 @@ class _AdminViewState extends ConsumerState<AdminView> {
       previous,
       next,
     ) {
-      if (next.status == GenerationStatus.error &&
-          next.errorMessage != null &&
-          next.errorMessage != previous?.errorMessage) {
+      if (previous?.status == GenerationStatus.solving &&
+          next.status == GenerationStatus.success &&
+          next.source.isNotEmpty) {
+        final label = next.source == 'Current Department Roster'
+            ? 'current roster'
+            : next.source;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(next.errorMessage!),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
+          SnackBar(content: Text('Schedule generated from $label')),
         );
       }
     });
@@ -290,6 +272,51 @@ class _AdminViewState extends ConsumerState<AdminView> {
               isLoading: genState.isLoadingDashboard,
             ),
           ),
+          if (genState.status == GenerationStatus.error &&
+              genState.errorMessage != null) ...[
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Card(
+                color: Theme.of(context).colorScheme.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.error_outline,
+                        color: Theme.of(context).colorScheme.onErrorContainer,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          genState.errorMessage!,
+                          style: TextStyle(
+                            color:
+                                Theme.of(context).colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        tooltip: 'Dismiss error',
+                        onPressed: () {
+                          ref
+                              .read(
+                                scheduleGenerationControllerProvider.notifier,
+                              )
+                              .dismissError();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -301,6 +328,8 @@ class _AdminViewState extends ConsumerState<AdminView> {
               isPublishing: genState.isPublishing,
               onPublishPressed: _handlePublishPressed,
               isLoading: genState.isLoadingDashboard,
+              isSolving: genState.isSolving,
+              solvingStartedAt: genState.solvingStartedAt,
             ),
           ),
         ],

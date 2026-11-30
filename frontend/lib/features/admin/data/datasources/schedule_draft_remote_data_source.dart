@@ -7,8 +7,10 @@ import 'package:frontend/core/network/api_client.dart';
 import 'package:frontend/core/network/api_exception.dart';
 import 'package:frontend/features/admin/data/dtos/excel_roster_diff_dto.dart';
 import 'package:frontend/features/admin/data/dtos/schedule_draft_dto.dart';
+import 'package:frontend/features/admin/data/dtos/schedule_generation_job_dto.dart';
 import 'package:frontend/features/admin/domain/models/excel_roster_diff.dart';
 import 'package:frontend/features/admin/domain/models/schedule_draft.dart';
+import 'package:frontend/features/admin/domain/models/schedule_generation_job.dart';
 import 'package:frontend/features/admin/data/dtos/schedule_summary_dto.dart';
 import 'package:frontend/features/admin/data/dtos/target_month_info_dto.dart';
 import 'package:frontend/features/admin/domain/models/schedule_summary.dart';
@@ -42,7 +44,7 @@ class ScheduleDraftRemoteDataSource {
     return 'GR';
   }
 
-  Future<ScheduleDraft> generateFromRoster({
+  Future<ScheduleGenerationJob> generateFromRoster({
     required String targetMonth,
     String? departmentId,
     String? countryCode,
@@ -58,10 +60,10 @@ class ScheduleDraftRemoteDataSource {
       data: payload,
     );
 
-    return ScheduleDraftDto.fromJson(response.data!).toDomain();
+    return ScheduleGenerationJobDto.fromJson(response.data!).toDomain();
   }
 
-  Future<ScheduleDraft> generateFromExcel({
+  Future<ScheduleGenerationJob> generateFromExcel({
     required PlatformFile file,
     required String targetMonth,
     String? departmentId,
@@ -101,8 +103,37 @@ class ScheduleDraftRemoteDataSource {
       contentType: 'multipart/form-data',
     );
 
-    // 4. Parse DTO and return domain model directly
-    return ScheduleDraftDto.fromJson(response.data!).toDomain();
+    // 4. Parse DTO and return async job domain model
+    return ScheduleGenerationJobDto.fromJson(response.data!).toDomain();
+  }
+
+  Future<ScheduleGenerationJob> getGenerationJob({
+    required String jobId,
+  }) async {
+    final response = await _apiClient.get<Map<String, dynamic>>(
+      '/api/v1/schedules/jobs/$jobId',
+    );
+    return ScheduleGenerationJobDto.fromJson(response.data!).toDomain();
+  }
+
+  Future<ScheduleGenerationJob?> getActiveGenerationJob({
+    required String targetMonth,
+    String? departmentId,
+  }) async {
+    final queryParams = <String, dynamic>{
+      'target_month': targetMonth,
+      'department_id': ?departmentId,
+    };
+
+    final response = await _apiClient.get<dynamic>(
+      '/api/v1/schedules/jobs/active',
+      queryParameters: queryParams,
+    );
+
+    if (response.data == null) return null;
+    return ScheduleGenerationJobDto.fromJson(
+      response.data as Map<String, dynamic>,
+    ).toDomain();
   }
 
   Future<ExcelRosterDiff> previewExcelRosterDiff({

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/features/admin/data/datasources/schedule_draft_remote_data_source.dart';
 import 'package:frontend/features/admin/domain/models/excel_roster_diff.dart';
 import 'package:frontend/features/admin/domain/models/schedule_draft.dart';
+import 'package:frontend/features/admin/domain/models/schedule_generation_job.dart';
 import 'package:frontend/features/admin/domain/models/schedule_summary.dart';
 import 'package:frontend/features/admin/domain/models/target_month_info.dart';
 
@@ -14,7 +15,7 @@ final scheduleDraftRepositoryProvider = Provider<ScheduleDraftRepository>((
 });
 
 abstract class ScheduleDraftRepository {
-  Future<ScheduleDraft> generateFromExcel({
+  Future<ScheduleGenerationJob> generateFromExcel({
     required PlatformFile file,
     required String targetMonth,
     String? departmentId,
@@ -31,10 +32,17 @@ abstract class ScheduleDraftRepository {
     String? countryCode,
   });
 
-  Future<ScheduleDraft> generateFromRoster({
+  Future<ScheduleGenerationJob> generateFromRoster({
     required String targetMonth,
     String? departmentId,
     String? countryCode,
+  });
+
+  Future<ScheduleGenerationJob> getGenerationJob({required String jobId});
+
+  Future<ScheduleGenerationJob?> getActiveGenerationJob({
+    required String targetMonth,
+    String? departmentId,
   });
 
   Future<ScheduleDraft?> getActiveDraft({
@@ -57,7 +65,7 @@ class ScheduleDraftRepositoryImpl implements ScheduleDraftRepository {
   final ScheduleDraftRemoteDataSource remoteDataSource;
 
   @override
-  Future<ScheduleDraft> generateFromExcel({
+  Future<ScheduleGenerationJob> generateFromExcel({
     required PlatformFile file,
     required String targetMonth,
     String? departmentId,
@@ -93,7 +101,7 @@ class ScheduleDraftRepositoryImpl implements ScheduleDraftRepository {
   }
 
   @override
-  Future<ScheduleDraft> generateFromRoster({
+  Future<ScheduleGenerationJob> generateFromRoster({
     required String targetMonth,
     String? departmentId,
     String? countryCode,
@@ -102,6 +110,24 @@ class ScheduleDraftRepositoryImpl implements ScheduleDraftRepository {
       targetMonth: targetMonth,
       departmentId: departmentId,
       countryCode: countryCode,
+    );
+  }
+
+  @override
+  Future<ScheduleGenerationJob> getGenerationJob({
+    required String jobId,
+  }) async {
+    return await remoteDataSource.getGenerationJob(jobId: jobId);
+  }
+
+  @override
+  Future<ScheduleGenerationJob?> getActiveGenerationJob({
+    required String targetMonth,
+    String? departmentId,
+  }) async {
+    return await remoteDataSource.getActiveGenerationJob(
+      targetMonth: targetMonth,
+      departmentId: departmentId,
     );
   }
 

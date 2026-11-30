@@ -7,7 +7,7 @@ import openpyxl
 import pytest
 from openpyxl import Workbook
 from src.user.models import UserRole
-from src.schedule.models import ScheduleDraft
+from src.schedule.models import ScheduleDraft, ScheduleGenerationJob
 from src.schedule import repository as schedule_repository
 from src.doctor import repository as doctor_repository
 
@@ -65,14 +65,13 @@ def test_generate_schedule_endpoint_success(
         headers=headers,
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 202
     data = response.json()
     assert data["target_month"] == "2026-11"
     assert data["department_id"] == str(dept.id)
+    assert data["mode"] == "excel"
     assert data["source_filename"] == "november_roster.xlsx"
-    assert data["solver_status"] in ("OPTIMAL", "FEASIBLE")
-    assert data["status"] == "one_time"
-    assert len(data["assignments"]) == 30
+    assert data["status"] in ("pending", "running", "succeeded")
 
 
 def test_generate_schedule_endpoint_sync_roster_true_sets_draft_status(
@@ -100,9 +99,10 @@ def test_generate_schedule_endpoint_sync_roster_true_sets_draft_status(
         headers=headers,
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 202
     data = response.json()
-    assert data["status"] == "draft"
+    assert data["mode"] == "excel"
+    assert data["status"] in ("pending", "running", "succeeded")
 
 
 def test_generate_schedule_rejects_non_excel_extension(
@@ -769,10 +769,11 @@ def test_generate_schedule_with_country_code(
         headers=headers,
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 202
     data = response.json()
     assert data["target_month"] == "2026-11"
-    assert data["solver_status"] in ("OPTIMAL", "FEASIBLE")
+    assert data["mode"] == "excel"
+    assert data["status"] in ("pending", "running", "succeeded")
 
 
 def test_export_schedule_draft_with_country_code(
@@ -818,29 +819,17 @@ def test_generate_schedule_from_roster_route_success(
     admin = user_factory(role=UserRole.DEPARTMENT_ADMIN, department_id=dept.id)
     headers = auth_headers_factory(admin)
 
-    fake_draft = ScheduleDraft(
+    fake_job = ScheduleGenerationJob(
         department_id=dept.id,
         target_month="2026-11",
+        mode="roster",
         source_filename="Current Department Roster",
-        total_duties=12,
-        solver_status="OPTIMAL",
-        status="draft",
-        assignments=[
-            {
-                "date": "2026-11-01",
-                "day_name": "Sunday",
-                "doctor_name": "Dr. Alice",
-                "doctor_email": "alice@hospital.org",
-                "position": "ER",
-                "shift": "Morning",
-            }
-        ],
-        unavailabilities={"Dr. Alice": [15]},
+        status="pending",
     )
 
     monkeypatch.setattr(
-        "src.schedule.service.generate_schedule_from_roster",
-        lambda **kwargs: fake_draft,
+        "src.schedule.service.enqueue_schedule_generation_from_roster",
+        lambda **kwargs: fake_job,
     )
 
     response = client.post(
@@ -852,14 +841,13 @@ def test_generate_schedule_from_roster_route_success(
         headers=headers,
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 202
     data = response.json()
+    assert data["id"] == str(fake_job.id)
     assert data["target_month"] == "2026-11"
     assert data["department_id"] == str(dept.id)
-    assert data["source_filename"] == "Current Department Roster"
-    assert data["solver_status"] == "OPTIMAL"
-    assert len(data["assignments"]) == 1
-    assert data["unavailabilities"] == {"Dr. Alice": [15]}
+    assert data["mode"] == "roster"
+    assert data["status"] == "pending"
 
 
 def test_generate_schedule_from_roster_route_translates_service_error_to_400(
@@ -878,7 +866,7 @@ def test_generate_schedule_from_roster_route_translates_service_error_to_400(
         raise ValueError("Department has no active doctors registered.")
 
     monkeypatch.setattr(
-        "src.schedule.service.generate_schedule_from_roster",
+        "src.schedule.service.enqueue_schedule_generation_from_roster",
         _mock_failure,
     )
 
@@ -1107,16 +1095,36 @@ def test_generate_schedule_endpoint_with_reconciliation_params(
         headers=headers,
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 202
     data = response.json()
-    assert data["status"] == "draft"
+    assert data["mode"] == "excel"
+    assert data["status"] in ("pending", "running", "succeeded")
+
+    # Wait briefly for background job completion to verify reconciliation side effects
+    import time
+    job_id = data["id"]
+    deadline = time.monotonic() + 10.0
+    job_data = None
+    while time.monotonic() < deadline:
+        poll_resp = client.get(f"/api/v1/schedules/jobs/{job_id}", headers=headers)
+        assert poll_resp.status_code == 200
+        job_data = poll_resp.json()
+        if job_data["status"] in ("succeeded", "failed"):
+            break
+        time.sleep(0.05)
+
+    assert job_data is not None
+    assert job_data["status"] == "succeeded"
+    draft_data = job_data["draft"]
+    assert draft_data["status"] == "draft"
 
     # Verify Dr. Bob Kelso was soft-deleted
-    session.refresh(doc_to_remove)
-    assert doc_to_remove.is_deleted is True
+    session.expire_all()
+    doc_to_remove = doctor_repository.get_doctor_by_id_for_department(session, doc_to_remove.id, dept.id)
+    assert doc_to_remove is None
 
     # Verify Dr. Temporary Resident has no assignments and wasn't saved
-    temp_assignments = [a for a in data["assignments"] if a["doctor_name"] == "Dr. Temporary Resident"]
+    temp_assignments = [a for a in draft_data["assignments"] if a["doctor_name"] == "Dr. Temporary Resident"]
     assert len(temp_assignments) == 0
 
 
@@ -1204,4 +1212,84 @@ def test_export_schedule_endpoint_hides_unpublished_draft_from_non_admins(
     )
 
     assert response.status_code == 404
+
+
+def test_get_schedule_generation_job_route_returns_job_and_draft(
+    client,
+    session,
+    department_factory,
+    user_factory,
+    auth_headers_factory,
+):
+    """Verify GET /api/v1/schedules/jobs/{job_id} returns job status and embedded draft."""
+    dept = department_factory()
+    admin = user_factory(role=UserRole.DEPARTMENT_ADMIN, department_id=dept.id)
+    headers = auth_headers_factory(admin)
+
+    draft = schedule_repository.create_schedule_draft(
+        session,
+        ScheduleDraft(
+            department_id=dept.id,
+            target_month="2026-11",
+            source_filename="Current Department Roster",
+            total_duties=4,
+            solver_status="OPTIMAL",
+            assignments=[],
+        ),
+    )
+    job = schedule_repository.create_generation_job(
+        session,
+        ScheduleGenerationJob(
+            department_id=dept.id,
+            target_month="2026-11",
+            mode="roster",
+            source_filename="Current Department Roster",
+            status="succeeded",
+            draft_id=draft.id,
+        ),
+    )
+
+    response = client.get(f"/api/v1/schedules/jobs/{job.id}", headers=headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == str(job.id)
+    assert data["status"] == "succeeded"
+    assert data["draft"]["id"] == str(draft.id)
+
+
+def test_get_active_generation_job_route_returns_active_or_null(
+    client,
+    session,
+    department_factory,
+    user_factory,
+    auth_headers_factory,
+):
+    """Verify GET /api/v1/schedules/jobs/active returns active job or null."""
+    dept = department_factory()
+    admin = user_factory(role=UserRole.DEPARTMENT_ADMIN, department_id=dept.id)
+    headers = auth_headers_factory(admin)
+
+    empty_resp = client.get(
+        f"/api/v1/schedules/jobs/active?target_month=2026-11&department_id={dept.id}",
+        headers=headers,
+    )
+    assert empty_resp.status_code == 200
+    assert empty_resp.json() is None
+
+    job = schedule_repository.create_generation_job(
+        session,
+        ScheduleGenerationJob(
+            department_id=dept.id,
+            target_month="2026-11",
+            mode="roster",
+            source_filename="Current Department Roster",
+            status="running",
+        ),
+    )
+    active_resp = client.get(
+        f"/api/v1/schedules/jobs/active?target_month=2026-11&department_id={dept.id}",
+        headers=headers,
+    )
+    assert active_resp.status_code == 200
+    assert active_resp.json()["id"] == str(job.id)
 

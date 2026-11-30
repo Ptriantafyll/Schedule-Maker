@@ -6,7 +6,7 @@ import pytest
 from openpyxl import Workbook
 from fastapi import HTTPException
 from src.user.models import User as UserModel, UserRole
-from src.schedule.models import ScheduleDraft
+from src.schedule.models import ScheduleDraft, ScheduleGenerationJob
 from src.schedule import repository as schedule_repository
 from src.schedule.controllers import (
     get_schedule_draft_controller,
@@ -56,6 +56,7 @@ def test_get_schedule_draft_controller_not_found_raises_404(session):
         get_schedule_draft_controller(draft_id=fake_id, session=session)
 
     assert exc_info.value.status_code == 404
+
     assert "not found" in exc_info.value.detail.lower()
 
 
@@ -91,6 +92,7 @@ def test_get_schedule_draft_for_department_month_not_found_raises_404(session):
         )
 
     assert exc_info.value.status_code == 404
+
 
 
 def test_generate_schedule_controller_translates_value_error_to_400(session):
@@ -136,8 +138,8 @@ def test_generate_schedule_controller_success(session, department_factory):
     assert result.department_id == dept.id
     assert result.target_month == "2026-11"
     assert result.source_filename == "november_roster.xlsx"
-    assert result.solver_status in ("OPTIMAL", "FEASIBLE")
-    assert len(result.assignments) == 30
+    assert result.mode == "excel"
+    assert result.status in ("pending", "running", "succeeded")
 
 
 def test_generate_schedule_controller_rejects_non_excel_filename(session, department_factory):
@@ -276,6 +278,7 @@ def test_export_schedule_draft_controller_not_found_raises_404(session):
         )
 
     assert exc_info.value.status_code == 404
+
     assert "not found" in exc_info.value.detail.lower()
 
 
@@ -394,25 +397,23 @@ def test_get_target_month_controller_rejects_cross_department_access(
 def test_generate_schedule_from_roster_controller_success(
     monkeypatch, session, department_factory, user_factory
 ):
-    """Verify controller resolves department, delegates to service, and returns draft."""
+    """Verify controller resolves department, delegates to enqueue service, and returns job."""
     from src.schedule.controllers import generate_schedule_from_roster_controller
 
     dept = department_factory()
     admin = user_factory(role=UserRole.DEPARTMENT_ADMIN, department_id=dept.id)
 
-    fake_draft = ScheduleDraft(
+    fake_job = ScheduleGenerationJob(
         department_id=dept.id,
         target_month="2026-11",
+        mode="roster",
         source_filename="Current Department Roster",
-        total_duties=15,
-        solver_status="OPTIMAL",
-        status="draft",
-        assignments=[],
+        status="pending",
     )
 
     monkeypatch.setattr(
-        "src.schedule.service.generate_schedule_from_roster",
-        lambda **kwargs: fake_draft,
+        "src.schedule.service.enqueue_schedule_generation_from_roster",
+        lambda **kwargs: fake_job,
     )
 
     result = generate_schedule_from_roster_controller(
@@ -422,9 +423,10 @@ def test_generate_schedule_from_roster_controller_success(
         current_user=admin,
     )
 
-    assert result.id == fake_draft.id
+    assert result.id == fake_job.id
     assert result.department_id == dept.id
-    assert result.source_filename == "Current Department Roster"
+    assert result.mode == "roster"
+    assert result.status == "pending"
 
 
 def test_generate_schedule_from_roster_controller_translates_value_error_to_400(
@@ -440,7 +442,7 @@ def test_generate_schedule_from_roster_controller_translates_value_error_to_400(
         raise ValueError("Position 'ICU' has no eligible doctors assigned.")
 
     monkeypatch.setattr(
-        "src.schedule.service.generate_schedule_from_roster",
+        "src.schedule.service.enqueue_schedule_generation_from_roster",
         _mock_service_failure,
     )
 
@@ -609,4 +611,91 @@ def test_export_schedule_draft_controller_blocks_unpublished_for_non_admins(
         )
 
     assert exc_info.value.status_code == 404
+
+
+def test_get_schedule_generation_job_controller_returns_job_with_draft(
+    session, department_factory, user_factory
+):
+    """Verify job controller returns embedded draft when job succeeded and enforces tenant scope."""
+    from src.schedule.controllers import get_schedule_generation_job_controller
+
+    dept = department_factory()
+    other_dept = department_factory()
+    admin = user_factory(role=UserRole.DEPARTMENT_ADMIN, department_id=dept.id)
+    other_admin = user_factory(role=UserRole.DEPARTMENT_ADMIN, department_id=other_dept.id)
+
+    draft = schedule_repository.create_schedule_draft(
+        session,
+        ScheduleDraft(
+            department_id=dept.id,
+            target_month="2026-11",
+            source_filename="Current Department Roster",
+            total_duties=5,
+            solver_status="OPTIMAL",
+            assignments=[],
+        ),
+    )
+    job = schedule_repository.create_generation_job(
+        session,
+        ScheduleGenerationJob(
+            department_id=dept.id,
+            target_month="2026-11",
+            mode="roster",
+            source_filename="Current Department Roster",
+            status="succeeded",
+            draft_id=draft.id,
+        ),
+    )
+
+    res = get_schedule_generation_job_controller(
+        session=session, job_id=job.id, current_user=admin
+    )
+    assert res.id == job.id
+    assert res.status == "succeeded"
+    assert res.draft is not None
+    assert res.draft.id == draft.id
+
+    with pytest.raises(HTTPException) as exc_info:
+        get_schedule_generation_job_controller(
+            session=session, job_id=job.id, current_user=other_admin
+        )
+    assert exc_info.value.status_code == 403
+
+    with pytest.raises(HTTPException) as not_found_exc:
+        get_schedule_generation_job_controller(
+            session=session, job_id=uuid.uuid4(), current_user=admin
+        )
+    assert not_found_exc.value.status_code == 404
+
+
+def test_get_active_generation_job_controller(
+    session, department_factory, user_factory
+):
+    """Verify active job controller returns active job or None and enforces department access."""
+    from src.schedule.controllers import get_active_generation_job_controller
+
+    dept = department_factory()
+    admin = user_factory(role=UserRole.DEPARTMENT_ADMIN, department_id=dept.id)
+
+    assert get_active_generation_job_controller(
+        session=session, target_month="2026-11", department_id=dept.id, current_user=admin
+    ) is None
+
+    job = schedule_repository.create_generation_job(
+        session,
+        ScheduleGenerationJob(
+            department_id=dept.id,
+            target_month="2026-11",
+            mode="roster",
+            source_filename="Current Department Roster",
+            status="running",
+        ),
+    )
+
+    active = get_active_generation_job_controller(
+        session=session, target_month="2026-11", department_id=dept.id, current_user=admin
+    )
+    assert active is not None
+    assert active.id == job.id
+
 

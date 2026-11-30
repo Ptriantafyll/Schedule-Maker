@@ -1349,3 +1349,164 @@ def test_generate_schedule_from_excel_syncs_new_teams_and_doctors_to_db(session)
         select(DoctorPositionModel).where(DoctorPositionModel.position_id == gen_surg_pos.id)
     ).all()
     assert len(doc_pos_links) == 6
+
+
+def _seed_roster_department(session, doctor_count: int = 6):
+    """Helper to seed a minimal valid department roster in DB."""
+    dept = department_repository.create_department(
+        session, DepartmentCreate(name=f"Async Dept {uuid.uuid4().hex[:6]}", code=uuid.uuid4().hex[:6].upper())
+    )
+    pos = position_repository.create_position(
+        session=session,
+        position_name="ER",
+        duty_days=[0, 1, 2, 3, 4, 5, 6],
+        department_id=dept.id,
+    )
+    shift_repository.create_shift(
+        session=session,
+        shift_data=ShiftCreate(
+            name="Night",
+            doctors_per_shift=1,
+            grants_day_off=True,
+            position_id=pos.id,
+        ),
+    )
+    for i in range(doctor_count):
+        doc = doctor_repository.create_doctor(
+            session=session,
+            name=f"Dr. Async {i}",
+            department_id=dept.id,
+        )
+        doctor_repository.create_doctor_position(
+            session,
+            doc.id,
+            DoctorPositionCreate(position_id=pos.id),
+        )
+    return dept
+
+
+def test_enqueue_roster_job_deduplicates_and_completes(session, monkeypatch):
+    """Verify roster generation enqueues a job, deduplicates same-month active jobs, and persists draft."""
+    import threading
+    import time
+    from src.schedule import service as schedule_service
+
+    dept = _seed_roster_department(session, doctor_count=6)
+    gate = threading.Event()
+    original_solve = schedule_service._solve_and_persist_draft
+
+    def _gated_solve(*args, **kwargs):
+        gate.wait(timeout=5.0)
+        return original_solve(*args, **kwargs)
+
+    monkeypatch.setattr(schedule_service, "_solve_and_persist_draft", _gated_solve)
+
+    job1 = schedule_service.enqueue_schedule_generation_from_roster(
+        session=session,
+        department_id=dept.id,
+        target_month="2026-11",
+    )
+    assert job1.id is not None
+    assert job1.status in ("pending", "running")
+
+    # Deduplication while active
+    job2 = schedule_service.enqueue_schedule_generation_from_roster(
+        session=session,
+        department_id=dept.id,
+        target_month="2026-11",
+    )
+    assert job2.id == job1.id
+
+    active = schedule_service.get_active_generation_job(
+        session=session, department_id=dept.id, target_month="2026-11"
+    )
+    assert active is not None and active.id == job1.id
+
+    gate.set()
+    deadline = time.monotonic() + 10.0
+    final_job, draft = schedule_service.get_schedule_generation_job(session=session, job_id=job1.id)
+    while final_job.status in ("pending", "running") and time.monotonic() < deadline:
+        time.sleep(0.05)
+        session.expire_all()
+        final_job, draft = schedule_service.get_schedule_generation_job(session=session, job_id=job1.id)
+
+    assert final_job.status == "succeeded"
+    assert final_job.draft_id is not None
+    assert draft is not None
+    assert draft.total_duties == 30
+
+
+def test_enqueue_roster_job_fails_fast_on_invalid_roster(session):
+    """Verify invalid department roster raises ValueError synchronously without creating a job."""
+    from src.schedule import service as schedule_service
+
+    dept = department_repository.create_department(
+        session, DepartmentCreate(name="Empty Dept", code="EMPTY")
+    )
+    with pytest.raises(ValueError, match="No active positions"):
+        schedule_service.enqueue_schedule_generation_from_roster(
+            session=session,
+            department_id=dept.id,
+            target_month="2026-11",
+        )
+    assert schedule_service.get_active_generation_job(
+        session=session, department_id=dept.id, target_month="2026-11"
+    ) is None
+
+
+def test_enqueue_excel_job_infeasible_marks_job_failed(session):
+    """Verify infeasible Excel solve transitions job status to failed with error_message."""
+    import time
+    from src.schedule import service as schedule_service
+
+    dept = department_repository.create_department(
+        session, DepartmentCreate(name="Understaffed Async", code="UASYNC")
+    )
+    file_bytes = _create_test_workbook_bytes([
+        {"Name": "Dr. Solo", "Email": "solo@hospital.org", "Position": "ER"}
+    ])
+
+    job = schedule_service.enqueue_schedule_generation_from_excel(
+        session=session,
+        file_bytes=file_bytes,
+        department_id=dept.id,
+        target_month="2026-11",
+        source_filename="impossible.xlsx",
+    )
+
+    deadline = time.monotonic() + 10.0
+    final_job, draft = schedule_service.get_schedule_generation_job(session=session, job_id=job.id)
+    while final_job.status in ("pending", "running") and time.monotonic() < deadline:
+        time.sleep(0.05)
+        session.expire_all()
+        final_job, draft = schedule_service.get_schedule_generation_job(session=session, job_id=job.id)
+
+    assert final_job.status == "failed"
+    assert final_job.error_message is not None and "infeasible" in final_job.error_message.lower()
+    assert draft is None
+
+
+def test_fail_stale_generation_jobs_marks_orphaned_jobs_failed(session):
+    """Verify startup cleanup marks pending/running jobs as failed."""
+    from src.schedule import service as schedule_service
+    from src.schedule.models import ScheduleGenerationJob
+
+    dept = department_repository.create_department(
+        session, DepartmentCreate(name="Stale Dept", code="STALE")
+    )
+    stale = ScheduleGenerationJob(
+        department_id=dept.id,
+        target_month="2026-11",
+        mode="roster",
+        source_filename="Current Department Roster",
+        status="running",
+    )
+    schedule_repository.create_generation_job(session, stale)
+
+    count = schedule_service.fail_stale_generation_jobs(session)
+    assert count == 1
+    session.expire_all()
+    updated = schedule_repository.get_generation_job_by_id(session, stale.id)
+    assert updated is not None
+    assert updated.status == "failed"
+    assert updated.error_message is not None

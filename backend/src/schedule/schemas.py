@@ -95,3 +95,22 @@ class ExcelRosterDiffResponse(BaseModel):
     has_existing_roster: bool
     missing_from_excel: list[MissingDoctorDiffItem] = []
     new_in_excel: list[NewDoctorDiffItem] = []
+
+
+class ScheduleGenerationJobRead(BaseModel):
+    """Schema returned to API clients for an async schedule generation job."""
+
+    id: uuid.UUID
+    department_id: uuid.UUID
+    target_month: str
+    mode: str
+    source_filename: str
+    status: str
+    draft_id: Optional[uuid.UUID] = None
+    draft: Optional[ScheduleDraftRead] = None
+    error_message: Optional[str] = None
+    created_at: datetime.datetime
+    started_at: Optional[datetime.datetime] = None
+    completed_at: Optional[datetime.datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)

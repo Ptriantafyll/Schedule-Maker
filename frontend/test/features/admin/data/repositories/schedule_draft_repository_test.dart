@@ -7,6 +7,7 @@ import 'package:frontend/features/admin/data/datasources/schedule_draft_remote_d
 import 'package:frontend/features/admin/data/repositories/schedule_draft_repository.dart';
 import 'package:frontend/features/admin/domain/models/excel_roster_diff.dart';
 import 'package:frontend/features/admin/domain/models/schedule_draft.dart';
+import 'package:frontend/features/admin/domain/models/schedule_generation_job.dart';
 import 'package:frontend/features/admin/domain/models/schedule_summary.dart';
 import 'package:frontend/features/admin/domain/models/target_month_info.dart';
 
@@ -46,6 +47,8 @@ class FakeScheduleDraftRemoteDataSource implements ScheduleDraftRemoteDataSource
   String? capturedDepartmentId;
 
   ScheduleDraft? draftToReturn;
+  ScheduleGenerationJob? jobToReturn;
+  String? capturedJobId;
   List<int>? bytesToReturn;
   List<ScheduleSummary>? historyToReturn;
   TargetMonthInfo? targetMonthInfoToReturn;
@@ -58,7 +61,7 @@ class FakeScheduleDraftRemoteDataSource implements ScheduleDraftRemoteDataSource
   List<String>? capturedIgnoredNewDoctors;
 
   @override
-  Future<ScheduleDraft> generateFromRoster({
+  Future<ScheduleGenerationJob> generateFromRoster({
     required String targetMonth,
     String? departmentId,
     String? countryCode,
@@ -68,11 +71,11 @@ class FakeScheduleDraftRemoteDataSource implements ScheduleDraftRemoteDataSource
     capturedCountryCode = countryCode;
 
     if (exceptionToThrow != null) throw exceptionToThrow!;
-    return draftToReturn!;
+    return jobToReturn!;
   }
 
   @override
-  Future<ScheduleDraft> generateFromExcel({
+  Future<ScheduleGenerationJob> generateFromExcel({
     required PlatformFile file,
     required String targetMonth,
     String? departmentId,
@@ -90,7 +93,25 @@ class FakeScheduleDraftRemoteDataSource implements ScheduleDraftRemoteDataSource
     capturedIgnoredNewDoctors = ignoredNewDoctors;
 
     if (exceptionToThrow != null) throw exceptionToThrow!;
-    return draftToReturn!;
+    return jobToReturn!;
+  }
+
+  @override
+  Future<ScheduleGenerationJob> getGenerationJob({required String jobId}) async {
+    capturedJobId = jobId;
+    if (exceptionToThrow != null) throw exceptionToThrow!;
+    return jobToReturn!;
+  }
+
+  @override
+  Future<ScheduleGenerationJob?> getActiveGenerationJob({
+    required String targetMonth,
+    String? departmentId,
+  }) async {
+    capturedTargetMonth = targetMonth;
+    capturedDepartmentId = departmentId;
+    if (exceptionToThrow != null) throw exceptionToThrow!;
+    return jobToReturn;
   }
 
   @override
@@ -192,6 +213,16 @@ void main() {
     updatedAt: DateTime.parse('2026-11-01T08:00:00.000Z'),
   );
 
+  final sampleJob = ScheduleGenerationJob(
+    id: 'job-1',
+    departmentId: 'dept-1',
+    targetMonth: '2026-11',
+    mode: 'excel',
+    sourceFilename: 'nov.xlsx',
+    status: 'pending',
+    createdAt: DateTime.parse('2026-11-01T08:00:00.000Z'),
+  );
+
   final sampleSummary = ScheduleSummary(
     id: 'summary-1',
     departmentId: 'dept-1',
@@ -218,7 +249,7 @@ void main() {
 
   group('ScheduleDraftRepositoryImpl.generateFromExcel', () {
     test('delegates to remoteDataSource and passes departmentId', () async {
-      fakeRemoteDataSource.draftToReturn = sampleDraft;
+      fakeRemoteDataSource.jobToReturn = sampleJob;
 
       final result = await repository.generateFromExcel(
         file: testFile,
@@ -229,11 +260,11 @@ void main() {
       expect(fakeRemoteDataSource.capturedFile?.name, equals('nov.xlsx'));
       expect(fakeRemoteDataSource.capturedTargetMonth, equals('2026-11'));
       expect(fakeRemoteDataSource.capturedDepartmentId, equals('dept-1'));
-      expect(result, equals(sampleDraft));
+      expect(result, equals(sampleJob));
     });
 
     test('delegates syncRoster, removeDoctorIds, and ignoredNewDoctors to remoteDataSource', () async {
-      fakeRemoteDataSource.draftToReturn = sampleDraft;
+      fakeRemoteDataSource.jobToReturn = sampleJob;
 
       final result = await repository.generateFromExcel(
         file: testFile,
@@ -247,7 +278,7 @@ void main() {
       expect(fakeRemoteDataSource.capturedSyncRoster, isTrue);
       expect(fakeRemoteDataSource.capturedRemoveDoctorIds, equals(['doc-1']));
       expect(fakeRemoteDataSource.capturedIgnoredNewDoctors, equals(['Dr. Who']));
-      expect(result, equals(sampleDraft));
+      expect(result, equals(sampleJob));
     });
 
     test('propagates exception when remoteDataSource throws', () async {
@@ -331,8 +362,8 @@ void main() {
   });
 
   group('ScheduleDraftRepositoryImpl.generateFromRoster', () {
-    test('delegates to remoteDataSource and returns ScheduleDraft', () async {
-      fakeRemoteDataSource.draftToReturn = sampleDraft;
+    test('delegates to remoteDataSource and returns ScheduleGenerationJob', () async {
+      fakeRemoteDataSource.jobToReturn = sampleJob;
 
       final result = await repository.generateFromRoster(
         targetMonth: '2026-11',
@@ -343,7 +374,7 @@ void main() {
       expect(fakeRemoteDataSource.capturedTargetMonth, equals('2026-11'));
       expect(fakeRemoteDataSource.capturedDepartmentId, equals('dept-1'));
       expect(fakeRemoteDataSource.capturedCountryCode, equals('GR'));
-      expect(result, equals(sampleDraft));
+      expect(result, equals(sampleJob));
     });
 
     test('propagates exception when remoteDataSource throws', () async {
@@ -353,6 +384,24 @@ void main() {
         () => repository.generateFromRoster(targetMonth: '2026-11'),
         throwsException,
       );
+    });
+  });
+
+  group('ScheduleDraftRepositoryImpl generation jobs', () {
+    test('getGenerationJob and getActiveGenerationJob delegate to remoteDataSource', () async {
+      fakeRemoteDataSource.jobToReturn = sampleJob;
+
+      final fetched = await repository.getGenerationJob(jobId: 'job-1');
+      expect(fakeRemoteDataSource.capturedJobId, equals('job-1'));
+      expect(fetched, equals(sampleJob));
+
+      final active = await repository.getActiveGenerationJob(
+        targetMonth: '2026-11',
+        departmentId: 'dept-1',
+      );
+      expect(fakeRemoteDataSource.capturedTargetMonth, equals('2026-11'));
+      expect(fakeRemoteDataSource.capturedDepartmentId, equals('dept-1'));
+      expect(active, equals(sampleJob));
     });
   });
 
