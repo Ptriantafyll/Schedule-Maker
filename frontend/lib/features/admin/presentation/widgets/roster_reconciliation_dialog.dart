@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/features/admin/domain/models/excel_roster_diff.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 class RosterReconciliationChoices {
   const RosterReconciliationChoices({
@@ -64,13 +65,14 @@ class _RosterReconciliationDialogState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
 
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.published_with_changes_outlined),
-          SizedBox(width: 8),
-          Text('Reconcile Roster Changes'),
+          const Icon(Icons.published_with_changes_outlined),
+          const SizedBox(width: 8),
+          Flexible(child: Text(l10n.reconcileRosterChanges)),
         ],
       ),
       content: ConstrainedBox(
@@ -84,7 +86,7 @@ class _RosterReconciliationDialogState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'We detected roster differences between the spreadsheet and your department database. Choose how to handle each doctor below before generating the schedule:',
+                l10n.reconcileRosterIntro,
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: 16),
@@ -102,7 +104,7 @@ class _RosterReconciliationDialogState
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed: () {
@@ -123,7 +125,7 @@ class _RosterReconciliationDialogState
               ),
             );
           },
-          child: const Text('Confirm & Generate'),
+          child: Text(l10n.confirmAndGenerate),
         ),
       ],
     );
@@ -131,6 +133,7 @@ class _RosterReconciliationDialogState
 
   Widget _buildMissingDoctorsSection(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final count = widget.diff.missingFromExcel.length;
 
     return Card(
@@ -147,14 +150,14 @@ class _RosterReconciliationDialogState
                 Icon(Icons.person_off_outlined, color: theme.colorScheme.error),
                 const SizedBox(width: 8),
                 Text(
-                  'Missing from Spreadsheet ($count)',
+                  l10n.missingFromSpreadsheetCount(count),
                   style: theme.textTheme.titleMedium,
                 ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
-              'These doctors exist in your department database but were not found in the spreadsheet. Choose whether to keep them in the roster or remove them.',
+              l10n.missingDoctorsHelp,
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
@@ -170,6 +173,7 @@ class _RosterReconciliationDialogState
     BuildContext context,
     MissingDoctorDiffItem doc,
   ) {
+    final l10n = context.l10n;
     final isKept = _keepDoctorMap[doc.id] ?? true;
 
     return Padding(
@@ -185,16 +189,18 @@ class _RosterReconciliationDialogState
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 Text(
-                  doc.teamName != null ? 'Team ${doc.teamName}' : 'Teamless',
+                  doc.teamName != null
+                      ? l10n.teamWithName(doc.teamName!)
+                      : l10n.teamless,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
           ),
           SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment<bool>(value: true, label: Text('Keep')),
-              ButtonSegment<bool>(value: false, label: Text('Remove')),
+            segments: [
+              ButtonSegment<bool>(value: true, label: Text(l10n.keep)),
+              ButtonSegment<bool>(value: false, label: Text(l10n.remove)),
             ],
             selected: {isKept},
             onSelectionChanged: (selected) {
@@ -208,6 +214,7 @@ class _RosterReconciliationDialogState
 
   Widget _buildNewDoctorsSection(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final count = widget.diff.newInExcel.length;
 
     return Card(
@@ -227,14 +234,14 @@ class _RosterReconciliationDialogState
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  'New in Spreadsheet ($count)',
+                  l10n.newInSpreadsheetCount(count),
                   style: theme.textTheme.titleMedium,
                 ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
-              'These doctors were found in the spreadsheet but are not yet in your department. Choose whether to add them to your roster or skip them.',
+              l10n.newDoctorsHelp,
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
@@ -247,6 +254,7 @@ class _RosterReconciliationDialogState
   }
 
   Widget _buildNewDoctorRow(BuildContext context, NewDoctorDiffItem doc) {
+    final l10n = context.l10n;
     final isAdded = _addDoctorMap[doc.name] ?? true;
 
     return Padding(
@@ -262,7 +270,9 @@ class _RosterReconciliationDialogState
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 Text(
-                  doc.teamName != null ? 'Team ${doc.teamName}' : 'Teamless',
+                  doc.teamName != null
+                      ? l10n.teamWithName(doc.teamName!)
+                      : l10n.teamless,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (doc.positions.isNotEmpty)
@@ -288,9 +298,9 @@ class _RosterReconciliationDialogState
             ),
           ),
           SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment<bool>(value: true, label: Text('Add')),
-              ButtonSegment<bool>(value: false, label: Text('Skip')),
+            segments: [
+              ButtonSegment<bool>(value: true, label: Text(l10n.add)),
+              ButtonSegment<bool>(value: false, label: Text(l10n.skip)),
             ],
             selected: {isAdded},
             onSelectionChanged: (selected) {

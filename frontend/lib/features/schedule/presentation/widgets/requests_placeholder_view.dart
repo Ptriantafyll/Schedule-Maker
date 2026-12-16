@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 class RequestsPlaceholderView extends StatelessWidget {
   const RequestsPlaceholderView({super.key});
@@ -7,10 +8,11 @@ class RequestsPlaceholderView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    const capabilities = [
-      (Icons.event_busy_outlined, 'Mark unavailable dates'),
-      (Icons.swap_horiz, 'Propose shift swaps'),
-      (Icons.fact_check_outlined, 'Track admin approval'),
+    final l10n = context.l10n;
+    final capabilities = [
+      (Icons.event_busy_outlined, l10n.markUnavailableDates),
+      (Icons.swap_horiz, l10n.proposeShiftSwaps),
+      (Icons.fact_check_outlined, l10n.trackAdminApproval),
     ];
 
     return Center(
@@ -37,7 +39,7 @@ class RequestsPlaceholderView extends StatelessWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Shift Requests',
+                          l10n.shiftRequestsTitle,
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: colorScheme.onSurface,
@@ -48,7 +50,7 @@ class RequestsPlaceholderView extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Unavailability & Shift-Swap Requests will be available in the next update.',
+                    l10n.shiftRequestsComingSoon,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),

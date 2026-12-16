@@ -8,6 +8,7 @@ import 'package:frontend/features/admin/domain/models/roster_team.dart';
 import 'package:frontend/features/admin/domain/models/staff_invitation.dart';
 import 'package:frontend/features/admin/presentation/controllers/roster_management_controller.dart';
 import 'package:frontend/features/admin/presentation/widgets/roster_dialogs.dart';
+import 'package:frontend/l10n/l10n.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 class RosterManagementScreen extends ConsumerStatefulWidget {
@@ -110,17 +111,19 @@ class _RosterManagementScreenState
             doctorIds: result.doctorIds,
           )
         : await notifier.updateTeam(teamId: existing.id, name: result.name);
-    if (ok) {
-      _showSuccess(existing == null ? 'Team created.' : 'Team updated.');
+    if (ok && mounted) {
+      final l10n = context.l10n;
+      _showSuccess(existing == null ? l10n.teamCreated : l10n.teamUpdated);
     }
   }
 
   Future<void> _handleTeamDoctors(RosterTeam team) async {
+    final l10n = context.l10n;
     final state = ref.read(rosterManagementControllerProvider);
     final notifier = ref.read(rosterManagementControllerProvider.notifier);
     await showRosterDoctorsChecklistDialog(
       context,
-      title: '${team.name} — Doctors',
+      title: l10n.teamDoctorsModalTitle(team.name),
       doctors: state.doctors,
       teams: state.teams,
       initialSelectedIds: {
@@ -164,9 +167,10 @@ class _RosterManagementScreenState
             name: result.name,
             dutyDays: result.dutyDays,
           );
-    if (ok) {
+    if (ok && mounted) {
+      final l10n = context.l10n;
       _showSuccess(
-        existing == null ? 'Position created.' : 'Position updated.',
+        existing == null ? l10n.positionCreated : l10n.positionUpdated,
       );
     }
   }
@@ -192,8 +196,9 @@ class _RosterManagementScreenState
             doctorsPerShift: result.doctorsPerShift,
             grantsDayOff: result.grantsDayOff,
           );
-    if (ok) {
-      _showSuccess(existing == null ? 'Shift created.' : 'Shift updated.');
+    if (ok && mounted) {
+      final l10n = context.l10n;
+      _showSuccess(existing == null ? l10n.shiftCreated : l10n.shiftUpdated);
     }
   }
 
@@ -223,8 +228,9 @@ class _RosterManagementScreenState
             teamId: result.teamId,
             positionIds: result.positionIds,
           );
-    if (ok) {
-      _showSuccess(existing == null ? 'Doctor added.' : 'Doctor updated.');
+    if (ok && mounted) {
+      final l10n = context.l10n;
+      _showSuccess(existing == null ? l10n.doctorAdded : l10n.doctorUpdated);
     }
   }
 
@@ -257,7 +263,7 @@ class _RosterManagementScreenState
     final ok = await ref
         .read(rosterManagementControllerProvider.notifier)
         .revokeInvitation(invitationId: invitationId);
-    if (ok) _showSuccess('Invitation revoked.');
+    if (ok && mounted) _showSuccess(context.l10n.invitationRevoked);
   }
 
   Future<void> _handleLinkUserPressed({
@@ -274,7 +280,7 @@ class _RosterManagementScreenState
     final ok = await ref
         .read(rosterManagementControllerProvider.notifier)
         .linkDoctorToUser(doctorId: doctor.id, userId: userId);
-    if (ok) _showSuccess('Account linked.');
+    if (ok && mounted) _showSuccess(context.l10n.accountLinked);
   }
 
   @override
@@ -294,6 +300,7 @@ class _RosterManagementScreenState
       }
     });
 
+    final l10n = context.l10n;
     final state = ref.watch(rosterManagementControllerProvider);
     final isSkeleton =
         state.isLoading &&
@@ -322,10 +329,10 @@ class _RosterManagementScreenState
       ),
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Department Roster'),
+          title: Text(l10n.departmentRoster),
           actions: [
             IconButton(
-              tooltip: 'Refresh roster',
+              tooltip: l10n.refreshRosterTooltip,
               onPressed: state.isLoading
                   ? null
                   : () => ref
@@ -347,21 +354,21 @@ class _RosterManagementScreenState
                 _OverviewBanner(state: viewState),
                 const SizedBox(height: 20),
                 _SectionHeader(
-                  title: 'Doctors',
+                  title: l10n.doctorsSectionTitle,
                   count: viewState.doctors.length,
-                  actionLabel: 'Add Doctor',
+                  actionLabel: l10n.addDoctor,
                   onAction: () => _handleAddOrEditDoctor(
                     teams: viewState.teams,
                     positions: viewState.positions,
                   ),
-                  secondaryActionLabel: 'Bulk Invite',
+                  secondaryActionLabel: l10n.bulkInvite,
                   onSecondaryAction: _handleBulkInvitePressed,
                 ),
                 const SizedBox(height: 10),
                 _HorizontalStrip(
                   height: 296,
                   itemCount: viewState.doctors.length,
-                  emptyMessage: 'No doctors added to this department yet.',
+                  emptyMessage: l10n.noDoctorsAddedEmpty,
                   itemBuilder: (context, index) {
                     final doctor = viewState.doctors[index];
                     final activeInvite = activeDoctorInvites[doctor.id];
@@ -400,10 +407,9 @@ class _RosterManagementScreenState
                         positions: viewState.positions,
                       ),
                           onDeletePressed: () => _confirmDelete(
-                            title: 'Remove Doctor',
-                            message:
-                                'Remove "${doctor.name}" from the department roster? Any linked user account remains active.',
-                            successText: 'Doctor removed.',
+                            title: l10n.removeDoctorTitle,
+                            message: l10n.removeDoctorConfirmMessage(doctor.name),
+                            successText: l10n.doctorRemoved,
                             onDelete: (n) => n.deleteDoctor(doctorId: doctor.id),
                           ),
                         );
@@ -424,10 +430,13 @@ class _RosterManagementScreenState
                                   size: 16,
                                 ),
                                 label: Text(
-                                  'Bulk Invite: ${inv.usedCount}/${inv.maxUses} used',
+                                  l10n.bulkInviteUsedLabel(
+                                    inv.usedCount,
+                                    inv.maxUses,
+                                  ),
                                 ),
                                 deleteButtonTooltipMessage:
-                                    'Revoke bulk invitation',
+                                    l10n.revokeBulkInvitationTooltip,
                                 onDeleted: state.isSaving
                                     ? null
                                     : () => _handleRevokeInvitation(inv.id),
@@ -438,17 +447,16 @@ class _RosterManagementScreenState
                     ],
                     const SizedBox(height: 24),
                     _SectionHeader(
-                      title: 'Positions & Shifts',
+                      title: l10n.positionsAndShiftsSectionTitle,
                       count: viewState.positions.length,
-                      actionLabel: 'Add Position',
+                      actionLabel: l10n.addPosition,
                       onAction: () => _handleAddOrEditPosition(),
                     ),
                     const SizedBox(height: 10),
                     _HorizontalStrip(
                       height: 290,
                       itemCount: viewState.positions.length,
-                      emptyMessage:
-                          'Add a position to define shifts and duty days.',
+                      emptyMessage: l10n.noPositionsAddedEmpty,
                       itemBuilder: (context, index) {
                         final position = viewState.positions[index];
                         final posShifts = viewState.shifts
@@ -460,10 +468,11 @@ class _RosterManagementScreenState
                           onEditPosition: () =>
                               _handleAddOrEditPosition(existing: position),
                           onDeletePosition: () => _confirmDelete(
-                            title: 'Delete Position',
-                            message:
-                                'Delete "${position.name}"? This also removes its shifts, doctor eligibility links, and upcoming pre-assignments.',
-                            successText: 'Position deleted.',
+                            title: l10n.deletePositionTitle,
+                            message: l10n.deletePositionConfirmMessage(
+                              position.name,
+                            ),
+                            successText: l10n.positionDeleted,
                             onDelete: (n) =>
                                 n.deletePosition(positionId: position.id),
                           ),
@@ -474,10 +483,9 @@ class _RosterManagementScreenState
                             existing: shift,
                           ),
                           onDeleteShift: (shift) => _confirmDelete(
-                            title: 'Delete Shift',
-                            message:
-                                'Delete "${shift.name}"? Upcoming pre-assignments for this shift will also be removed.',
-                            successText: 'Shift deleted.',
+                            title: l10n.deleteShiftTitle,
+                            message: l10n.deleteShiftConfirmMessage(shift.name),
+                            successText: l10n.shiftDeleted,
                             onDelete: (n) => n.deleteShift(shiftId: shift.id),
                           ),
                         );
@@ -485,17 +493,16 @@ class _RosterManagementScreenState
                     ),
                     const SizedBox(height: 24),
                     _SectionHeader(
-                      title: 'Teams',
+                      title: l10n.teamsSectionTitle,
                       count: viewState.teams.length,
-                      actionLabel: 'Add Team',
+                      actionLabel: l10n.addTeam,
                       onAction: () => _handleAddOrEditTeam(),
                     ),
                     const SizedBox(height: 10),
                     _HorizontalStrip(
                       height: 156,
                       itemCount: viewState.teams.length,
-                      emptyMessage:
-                          'No teams yet. Doctors without a team are scheduled individually.',
+                      emptyMessage: l10n.noTeamsAddedEmpty,
                       itemBuilder: (context, index) {
                         final team = viewState.teams[index];
                         final count = viewState.doctors
@@ -508,10 +515,9 @@ class _RosterManagementScreenState
                           onRenamePressed: () =>
                               _handleAddOrEditTeam(existing: team),
                           onDeletePressed: () => _confirmDelete(
-                            title: 'Delete Team',
-                            message:
-                                'Delete "${team.name}"? Assigned doctors will remain active without a team.',
-                            successText: 'Team deleted.',
+                            title: l10n.deleteTeamTitle,
+                            message: l10n.deleteTeamConfirmMessage(team.name),
+                            successText: l10n.teamDeleted,
                             onDelete: (n) => n.deleteTeam(teamId: team.id),
                           ),
                         );
@@ -534,6 +540,7 @@ class _OverviewBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Container(
@@ -550,19 +557,19 @@ class _OverviewBanner extends StatelessWidget {
           children: [
             _MetricPill(
               icon: Icons.medical_services_outlined,
-              label: '${state.doctors.length} Doctors',
+              label: l10n.doctorsCountLabel(state.doctors.length),
             ),
             _MetricPill(
               icon: Icons.work_outline,
-              label: '${state.positions.length} Positions',
+              label: l10n.positionsCountLabel(state.positions.length),
             ),
             _MetricPill(
               icon: Icons.schedule_outlined,
-              label: '${state.shifts.length} Shifts',
+              label: l10n.shiftsCountLabel(state.shifts.length),
             ),
             _MetricPill(
               icon: Icons.groups_outlined,
-              label: '${state.teams.length} Teams',
+              label: l10n.teamsCountLabel(state.teams.length),
             ),
           ],
         ),
@@ -755,12 +762,13 @@ class _DoctorCard extends StatelessWidget {
   Widget _buildAccountRow(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
 
     if (doctor.linkedUserId != null) {
       return Row(
         children: [
           _StatusPill(
-            label: 'Active Account',
+            label: l10n.activeAccount,
             backgroundColor: Colors.green.shade50,
             textColor: Colors.green.shade800,
           ),
@@ -788,7 +796,7 @@ class _DoctorCard extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           _StatusPill(
-            label: 'Invite Pending',
+            label: l10n.invitePending,
             backgroundColor: Colors.amber.shade50,
             textColor: Colors.amber.shade900,
           ),
@@ -798,7 +806,7 @@ class _DoctorCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 6),
             ),
             onPressed: onRevokeInvitePressed,
-            child: const Text('Revoke'),
+            child: Text(l10n.revoke),
           ),
         ],
       );
@@ -810,7 +818,7 @@ class _DoctorCard extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _StatusPill(
-          label: 'No Account',
+          label: l10n.noAccount,
           backgroundColor: scheme.surfaceContainerHighest,
           textColor: scheme.onSurfaceVariant,
         ),
@@ -820,7 +828,7 @@ class _DoctorCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6),
           ),
           onPressed: onInvitePressed,
-          child: const Text('Invite'),
+          child: Text(l10n.invite),
         ),
         TextButton(
           style: TextButton.styleFrom(
@@ -828,7 +836,7 @@ class _DoctorCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6),
           ),
           onPressed: onLinkUserPressed,
-          child: const Text('Link User'),
+          child: Text(l10n.linkUser),
         ),
       ],
     );
@@ -838,12 +846,13 @@ class _DoctorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     final initial = doctor.name.isNotEmpty
         ? doctor.name.characters.first.toUpperCase()
         : '?';
 
     return SizedBox(
-      width: 296,
+      width: 328,
       child: Card(
         elevation: 0,
         shape: RoundedRectangleBorder(
@@ -894,7 +903,7 @@ class _DoctorCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            teamName ?? 'No Team',
+                            teamName ?? l10n.noTeam,
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: teamName != null
                                   ? scheme.onSecondaryContainer
@@ -911,7 +920,7 @@ class _DoctorCard extends StatelessWidget {
               Expanded(
                 child: positionNames.isEmpty
                     ? Text(
-                        'No positions assigned',
+                        l10n.noPositionsAssigned,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -945,19 +954,32 @@ class _DoctorCard extends StatelessWidget {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: onDatesPressed,
-                    icon: const Icon(Icons.event_note_outlined, size: 16),
-                    label: const Text('Dates'),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        onPressed: onDatesPressed,
+                        icon: const Icon(Icons.event_note_outlined, size: 16),
+                        label: Text(
+                          l10n.datesButton,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 4),
                   IconButton(
-                    tooltip: 'Edit ${doctor.name}',
+                    visualDensity: VisualDensity.compact,
+                    tooltip: l10n.editNameTooltip(doctor.name),
                     icon: const Icon(Icons.edit_outlined),
                     onPressed: onEditPressed,
                   ),
                   IconButton(
-                    tooltip: 'Delete ${doctor.name}',
+                    visualDensity: VisualDensity.compact,
+                    tooltip: l10n.deleteNameTooltip(doctor.name),
                     icon: Icon(Icons.delete_outline, color: scheme.error),
                     onPressed: onDeletePressed,
                   ),
@@ -1024,6 +1046,8 @@ class _PositionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
+    final weekdays = localizedWeekdayLabels(l10n);
 
     return SizedBox(
       width: 328,
@@ -1051,12 +1075,12 @@ class _PositionCard extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Edit ${position.name}',
+                    tooltip: l10n.editNameTooltip(position.name),
                     icon: const Icon(Icons.edit_outlined, size: 20),
                     onPressed: onEditPosition,
                   ),
                   IconButton(
-                    tooltip: 'Delete ${position.name}',
+                    tooltip: l10n.deleteNameTooltip(position.name),
                     icon: Icon(
                       Icons.delete_outline,
                       size: 20,
@@ -1071,7 +1095,7 @@ class _PositionCard extends StatelessWidget {
                 runSpacing: 4,
                 children: [
                   for (final day in position.dutyDays)
-                    if (day >= 0 && day < kWeekdayLabels.length)
+                    if (day >= 0 && day < weekdays.length)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 7,
@@ -1082,7 +1106,7 @@ class _PositionCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          kWeekdayLabels[day],
+                          weekdays[day],
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: scheme.onPrimaryContainer,
                             fontWeight: FontWeight.w600,
@@ -1096,7 +1120,7 @@ class _PositionCard extends StatelessWidget {
                 child: shifts.isEmpty
                     ? Center(
                         child: Text(
-                          'No shifts configured',
+                          l10n.noShiftsConfigured,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -1131,7 +1155,7 @@ class _PositionCard extends StatelessWidget {
                                             ),
                                       ),
                                       Text(
-                                        '${shift.doctorsPerShift} doc(s)${shift.grantsDayOff ? ' · Day off' : ''}',
+                                        '${l10n.shiftDoctorsLabel(shift.doctorsPerShift)}${shift.grantsDayOff ? l10n.dayOffSuffix : ''}',
                                         style: theme.textTheme.labelSmall
                                             ?.copyWith(
                                               color: scheme.onSurfaceVariant,
@@ -1141,7 +1165,7 @@ class _PositionCard extends StatelessWidget {
                                   ),
                                 ),
                                 IconButton(
-                                  tooltip: 'Edit ${shift.name}',
+                                  tooltip: l10n.editNameTooltip(shift.name),
                                   icon: const Icon(
                                     Icons.edit_outlined,
                                     size: 18,
@@ -1149,7 +1173,7 @@ class _PositionCard extends StatelessWidget {
                                   onPressed: () => onEditShift(shift),
                                 ),
                                 IconButton(
-                                  tooltip: 'Delete ${shift.name}',
+                                  tooltip: l10n.deleteNameTooltip(shift.name),
                                   icon: Icon(
                                     Icons.delete_outline,
                                     size: 18,
@@ -1169,7 +1193,7 @@ class _PositionCard extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: onAddShift,
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add Shift'),
+                  label: Text(l10n.addShift),
                 ),
               ),
             ],
@@ -1199,8 +1223,8 @@ class _TeamCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final countLabel =
-        doctorCount == 1 ? '1 doctor' : '$doctorCount doctors';
+    final l10n = context.l10n;
+    final countLabel = l10n.teamDoctorsCount(doctorCount);
 
     return SizedBox(
       width: 304,
@@ -1255,16 +1279,16 @@ class _TeamCard extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: onDoctorsPressed,
                     icon: const Icon(Icons.people_outline, size: 16),
-                    label: const Text('Doctors'),
+                    label: Text(l10n.doctorsSectionTitle),
                   ),
                   const Spacer(),
                   IconButton(
-                    tooltip: 'Rename ${team.name}',
+                    tooltip: l10n.renameNameTooltip(team.name),
                     icon: const Icon(Icons.edit_outlined),
                     onPressed: onRenamePressed,
                   ),
                   IconButton(
-                    tooltip: 'Delete ${team.name}',
+                    tooltip: l10n.deleteNameTooltip(team.name),
                     icon: Icon(Icons.delete_outline, color: scheme.error),
                     onPressed: onDeletePressed,
                   ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/admin/presentation/widgets/admin_metric_cards.dart';
+import 'package:frontend/l10n/l10n.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 void main() {
@@ -107,6 +108,30 @@ void main() {
       expect(find.text('2'), findsOneWidget);
       expect(find.text('18 Doctors'), findsOneWidget);
       expect(find.text('3 Tight Days'), findsOneWidget);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          locale: Locale('el'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AdminMetricCards(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Προθεσμία Προγράμματος'), findsOneWidget);
+      expect(find.text('5 Ημέρες Απομένουν'), findsOneWidget);
+      expect(find.text('Εκκρεμείς Εγκρίσεις'), findsOneWidget);
+      expect(find.text('Απαιτείται ενέργεια πριν την επίλυση'), findsOneWidget);
+      expect(find.text('Προσωπικό & Διαθεσιμότητα'), findsOneWidget);
+      expect(find.text('18 Ιατροί'), findsOneWidget);
+      expect(find.text('90 Βάρδιες προς Ανάθεση'), findsOneWidget);
+      expect(find.text('Κρίσιμες Ημέρες Κάλυψης'), findsOneWidget);
+      expect(find.text('3 Απαιτητικές Ημέρες'), findsOneWidget);
     });
 
     testWidgets('renders Skeletonizer when isLoading is true', (tester) async {

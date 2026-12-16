@@ -7,6 +7,7 @@ import 'package:frontend/features/auth/presentation/controllers/auth_controller.
 import 'package:frontend/features/dashboard/domain/models/published_assignment.dart';
 import 'package:frontend/features/schedule/presentation/controllers/published_schedule_controller.dart';
 import 'package:frontend/features/schedule/presentation/widgets/published_schedule_view.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 class _StubPublishedScheduleController extends PublishedScheduleController {
   _StubPublishedScheduleController(this.initialState);
@@ -91,14 +92,23 @@ void main() {
   Widget createWidgetUnderTest({
     required User user,
     required _StubPublishedScheduleController controller,
+    Locale? locale,
   }) {
     return ProviderScope(
+      key: locale == null ? null : ValueKey(locale),
       overrides: [
         currentUserProvider.overrideWithValue(user),
         publishedScheduleControllerProvider.overrideWith(() => controller),
       ],
-      child: const MaterialApp(
-        home: Scaffold(body: PublishedScheduleView()),
+      child: MaterialApp(
+        locale: locale,
+        localizationsDelegates: locale == null
+            ? null
+            : AppLocalizations.localizationsDelegates,
+        supportedLocales: locale == null
+            ? const [Locale('en')]
+            : AppLocalizations.supportedLocales,
+        home: const Scaffold(body: PublishedScheduleView()),
       ),
     );
   }
@@ -162,6 +172,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Shifts on 2026-11-10'), findsOneWidget);
       expect(find.text('Dr. Alice'), findsAtLeastNWidgets(1));
+
+      final greekController = _StubPublishedScheduleController(
+        PublishedScheduleState(
+          publishedMonths: const ['2026-11', '2026-10'],
+          selectedMonth: '2026-11',
+          isMonthPublished: true,
+          assignments: denseDayAssignments,
+          selectedDay: 14,
+          currentDoctorId: 'doc-1',
+        ),
+      );
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: doctorUser,
+          controller: greekController,
+          locale: const Locale('el'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Δημοσιευμένο'), findsOneWidget);
+      expect(find.text('Όλες οι Βάρδιες'), findsOneWidget);
+      expect(find.text('Οι Βάρδιές μου'), findsOneWidget);
+      for (final day in const ['Δευ', 'Τρί', 'Τετ', 'Πέμ', 'Παρ', 'Σάβ', 'Κυρ']) {
+        expect(find.text(day), findsOneWidget);
+      }
+      expect(find.text('Βάρδιες στις 2026-11-14'), findsOneWidget);
+      expect(find.text('Μηνιαίες Βάρδιες'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('hides All Shifts / My Shifts toggle for viewer role', (
@@ -209,6 +248,26 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(controller.capturedSelectMonth, '2026-10');
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: doctorUser,
+          controller: _StubPublishedScheduleController(
+            const PublishedScheduleState(
+              publishedMonths: ['2026-11', '2026-10'],
+              selectedMonth: '2026-11',
+              isMonthPublished: true,
+              assignments: sampleAssignments,
+              selectedDay: 10,
+            ),
+          ),
+          locale: const Locale('el'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Προηγούμενος μήνας'), findsOneWidget);
+      expect(find.byTooltip('Επιλογή δημοσιευμένου μήνα'), findsOneWidget);
     });
 
     testWidgets('shows Show All Shifts recovery button when My Shifts has no matches', (
@@ -237,6 +296,28 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Dr. Bob'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: doctorUser,
+          controller: _StubPublishedScheduleController(
+            PublishedScheduleState(
+              publishedMonths: const ['2026-11'],
+              selectedMonth: '2026-11',
+              isMonthPublished: true,
+              assignments: [sampleAssignments[1]],
+              filter: ScheduleFilter.myShifts,
+              selectedDay: 14,
+              currentDoctorId: 'doc-1',
+            ),
+          ),
+          locale: const Locale('el'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Δεν Υπάρχουν Βάρδιες'), findsOneWidget);
+      expect(find.text('Εμφάνιση Όλων των Βαρδιών'), findsOneWidget);
     });
 
     testWidgets('renders unpublished empty state when month is not published', (
@@ -256,6 +337,22 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('No Published Schedule'), findsOneWidget);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: doctorUser,
+          controller: _StubPublishedScheduleController(
+            const PublishedScheduleState(
+              selectedMonth: '2026-11',
+              isMonthPublished: false,
+            ),
+          ),
+          locale: const Locale('el'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Δεν Υπάρχει Δημοσιευμένο Πρόγραμμα'), findsOneWidget);
     });
 
     testWidgets('renders department notice for superAdmin without departmentId', (
@@ -275,6 +372,22 @@ void main() {
         find.textContaining('Select or manage a department'),
         findsOneWidget,
       );
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: superAdminUser,
+          controller: _StubPublishedScheduleController(
+            const PublishedScheduleState(),
+          ),
+          locale: const Locale('el'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Επιλέξτε ή διαχειριστείτε ένα τμήμα'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('renders error message and triggers retry on error', (
@@ -292,6 +405,19 @@ void main() {
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(errorController.retryCalls, 1);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: doctorUser,
+          controller: _StubPublishedScheduleController(
+            const PublishedScheduleState(errorMessage: 'Schedule unavailable'),
+          ),
+          locale: const Locale('el'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Επανάληψη'), findsOneWidget);
     });
   });
 }

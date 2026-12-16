@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import 'package:frontend/core/network/api_exception.dart';
 import 'package:frontend/features/admin/data/repositories/roster_repository.dart';
@@ -18,6 +19,7 @@ import 'package:frontend/features/admin/domain/models/staff_invitation.dart';
 import 'package:frontend/features/admin/presentation/screens/roster_management_screen.dart';
 import 'package:frontend/features/admin/presentation/widgets/admin_hero_card.dart';
 import 'package:frontend/features/auth/domain/models/user_role.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 import '../controllers/roster_management_controller_test.dart';
 
@@ -36,10 +38,20 @@ class _GatedFakeRosterRepository extends FakeRosterRepository {
 void main() {
   late FakeRosterRepository fakeRepo;
 
-  Widget buildScreen([RosterRepository? repo]) {
+  Widget buildScreen([RosterRepository? repo, Locale? locale]) {
     return ProviderScope(
+      key: locale == null ? null : ValueKey(locale),
       overrides: [rosterRepositoryProvider.overrideWithValue(repo ?? fakeRepo)],
-      child: const MaterialApp(home: RosterManagementScreen()),
+      child: MaterialApp(
+        locale: locale,
+        localizationsDelegates: locale == null
+            ? null
+            : AppLocalizations.localizationsDelegates,
+        supportedLocales: locale == null
+            ? const [Locale('en')]
+            : AppLocalizations.supportedLocales,
+        home: const RosterManagementScreen(),
+      ),
     );
   }
 
@@ -155,6 +167,47 @@ void main() {
           .where((lv) => lv.scrollDirection == Axis.horizontal)
           .toList();
       expect(horizontalLists.length, greaterThanOrEqualTo(2));
+
+      // Verify Slice 4A Greek localization across AppBar, overview, cards & tooltips
+      await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Δυναμικό Τμήματος'), findsOneWidget);
+      expect(find.byTooltip('Ανανέωση δυναμικού'), findsOneWidget);
+      expect(find.text('2 Ιατροί'), findsOneWidget);
+      expect(find.text('1 Θέση'), findsOneWidget);
+      expect(find.text('1 Βάρδια'), findsOneWidget);
+      expect(find.text('1 Ομάδα'), findsOneWidget);
+
+      expect(find.widgetWithText(FilledButton, 'Προσθήκη Ιατρού'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Μαζική Πρόσκληση'), findsOneWidget);
+      expect(find.text('Χωρίς Ομάδα'), findsOneWidget);
+      expect(find.text('Χωρίς ανατεθειμένες θέσεις'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Ημερομηνίες'), findsNWidgets(2));
+      expect(find.byTooltip('Επεξεργασία Dr. Panos'), findsOneWidget);
+      expect(find.byTooltip('Διαγραφή Dr. Panos'), findsOneWidget);
+
+      expect(find.text('Θέσεις & Βάρδιες'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Προσθήκη Θέσης'), findsOneWidget);
+      for (final day in const ['Δευ', 'Τετ', 'Παρ']) {
+        expect(find.text(day), findsOneWidget);
+      }
+      expect(find.text('2 ιατροί · Ρεπό'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Προσθήκη Βάρδιας'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('1 ιατρός'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ομάδες'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Προσθήκη Ομάδας'), findsOneWidget);
+      expect(find.text('1 ιατρός'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Ιατροί'), findsOneWidget);
+      expect(find.byTooltip('Μετονομασία Team Alpha'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -228,6 +281,34 @@ void main() {
 
     expect(find.text('ICU'), findsWidgets);
     expect(fakeRepo.assignedPositionIds, contains('pos-new'));
+
+    // Verify Slice 4B Greek Position & Eligible Doctors dialogs
+    await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
+    await tester.pumpAndSettle();
+
+    final elAddPosBtn = find.widgetWithText(FilledButton, 'Προσθήκη Θέσης');
+    await tester.scrollUntilVisible(
+      elAddPosBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(elAddPosBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Όνομα Θέσης'), findsOneWidget);
+    expect(find.text('Ενεργές Ημέρες Εφημερίας'), findsOneWidget);
+    for (final day in const ['Δευ', 'Τρί', 'Πέμ']) {
+      expect(find.widgetWithText(InkWell, day), findsOneWidget);
+    }
+    await tester.tap(
+      find.widgetWithText(OutlinedButton, 'Επεξεργασία Επιλέξιμων Ιατρών'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Επιλέξιμοι Ιατροί'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Ολοκλήρωση'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Ακύρωση'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('adds a shift inside a position card via AlertDialog', (
@@ -252,6 +333,30 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Morning'), findsOneWidget);
+
+    await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
+    await tester.pumpAndSettle();
+
+    final elAddShiftBtn = find.widgetWithText(OutlinedButton, 'Προσθήκη Βάρδιας');
+    await tester.scrollUntilVisible(
+      elAddShiftBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(elAddShiftBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(elAddShiftBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Όνομα Βάρδιας'), findsOneWidget);
+    expect(find.text('Ιατροί ανά Βάρδια'), findsOneWidget);
+    expect(find.text('Δίνει Ρεπό'), findsOneWidget);
+    expect(
+      find.text('Ο ιατρός παίρνει ρεπό την επόμενη ημέρα'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'Ακύρωση'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('opens Doctor Dates dialog showing unavailabilities and pre-assignments', (
@@ -268,6 +373,42 @@ void main() {
     expect(find.text('Schedule Dates — Dr. Panos'), findsOneWidget);
     expect(find.text('2026-11-12'), findsOneWidget);
     expect(find.textContaining('2026-11-18'), findsOneWidget);
+
+    // Verify Slice 4B Greek Doctor Dates dialog & Greek month header
+    await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
+    await tester.pumpAndSettle();
+
+    final elDatesBtn = find.widgetWithText(OutlinedButton, 'Ημερομηνίες').first;
+    await tester.ensureVisible(elDatesBtn);
+    await tester.tap(elDatesBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ημερομηνίες Προγράμματος — Dr. Panos'), findsOneWidget);
+    expect(find.text('Μη Διαθέσιμες Ημερομηνίες'), findsOneWidget);
+    expect(find.text('Προαναθέσεις'), findsOneWidget);
+    expect(find.text('Ανάθεση Ημερομηνιών'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Προσθήκη Ημερομηνιών'));
+    await tester.pumpAndSettle();
+
+    final now = DateTime.now();
+    final expectedMonth = DateFormat(
+      'MMMM yyyy',
+      'el',
+    ).format(DateTime(now.year, now.month));
+    expect(find.text('Επιλογή Μη Διαθέσιμων Ημερομηνιών'), findsOneWidget);
+    expect(find.text(expectedMonth), findsOneWidget);
+    expect(find.byTooltip('Προηγούμενος μήνας'), findsOneWidget);
+    expect(find.byTooltip('Επόμενος μήνας'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(InkWell, '14'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Προσθήκη (1)'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Ακύρωση'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Κλείσιμο'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('confirms before deleting a team', (tester) async {
@@ -331,6 +472,33 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Team Prime'), findsWidgets);
+
+    await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
+    await tester.pumpAndSettle();
+
+    final elDoctorsBtn = find.widgetWithText(OutlinedButton, 'Ιατροί');
+    await tester.scrollUntilVisible(
+      elDoctorsBtn,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(elDoctorsBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(elDoctorsBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Team Prime — Ιατροί'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Ολοκλήρωση'));
+    await tester.pumpAndSettle();
+
+    final elRenameBtn = find.byTooltip('Μετονομασία Team Prime');
+    await tester.ensureVisible(elRenameBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(elRenameBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Μετονομασία Ομάδας'), findsOneWidget);
+    expect(find.text('Όνομα Ομάδας'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Ακύρωση'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('adds, edits, and deletes a doctor via AlertDialogs', (
@@ -369,6 +537,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Dr. Panos Edited'), findsNothing);
+
+    await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Προσθήκη Ιατρού'));
+    await tester.pumpAndSettle();
+    expect(find.text('Όνομα Ιατρού'), findsOneWidget);
+    expect(find.text('Ομάδα'), findsOneWidget);
+    expect(find.text('Επιλέξιμες Θέσεις'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Ακύρωση'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Διαγραφή Dr. Nikos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Αφαίρεση Ιατρού'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Διαγραφή'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Ακύρωση'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets(
@@ -531,6 +717,33 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Duplicate team name'), findsOneWidget);
+
+    await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Δεν έχουν προστεθεί ιατροί σε αυτό το τμήμα ακόμη.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'Προσθέστε μια θέση για να ορίσετε βάρδιες και ημέρες εφημερίας.',
+      ),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.text(
+        'Δεν υπάρχουν ομάδες ακόμη. Οι ιατροί χωρίς ομάδα προγραμματίζονται μεμονωμένα.',
+      ),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.text(
+        'Δεν υπάρχουν ομάδες ακόμη. Οι ιατροί χωρίς ομάδα προγραμματίζονται μεμονωμένα.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Manage Roster button pushes RosterManagementScreen', (
@@ -653,6 +866,19 @@ void main() {
       expect(find.text('Invite Pending'), findsOneWidget);
       expect(find.text('No Account'), findsOneWidget);
       expect(find.text('Bulk Invite: 2/5 used'), findsOneWidget);
+
+      await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ενεργός Λογαριασμός'), findsOneWidget);
+      expect(find.text('Εκκρεμής Πρόσκληση'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Ανάκληση'), findsOneWidget);
+      expect(find.text('Χωρίς Λογαριασμό'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Πρόσκληση'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Σύνδεση Χρήστη'), findsOneWidget);
+      expect(find.text('Μαζική Πρόσκληση: 2/5 χρησιμοποιήθηκαν'), findsOneWidget);
+      expect(find.byTooltip('Ανάκληση μαζικής πρόσκλησης'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -710,6 +936,19 @@ void main() {
 
       expect(find.text('Invite Pending'), findsNothing);
       expect(find.text('No Account'), findsOneWidget);
+
+      await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(TextButton, 'Πρόσκληση'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Η Πρόσκληση Δημιουργήθηκε'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Αντιγραφή Κωδικού'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ο κωδικός πρόσκλησης αντιγράφηκε.'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Κλείσιμο'));
+      await tester.pumpAndSettle();
     },
   );
 
@@ -744,6 +983,21 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Bulk Invite: 0/4 used'), findsNothing);
+
+      await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Μαζική Πρόσκληση'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Μαζική Πρόσκληση Προσωπικού'), findsOneWidget);
+      expect(find.text('Αριθμός Ιατρών (1–100)'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, '0');
+      await tester.tap(find.widgetWithText(FilledButton, 'Δημιουργία'));
+      await tester.pumpAndSettle();
+      expect(find.text('Εισάγετε αριθμό από 1 έως 100'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Ακύρωση'));
+      await tester.pumpAndSettle();
     },
   );
 
@@ -791,6 +1045,43 @@ void main() {
       expect(find.text('Panos Auto'), findsNothing);
       expect(find.text('Active Account'), findsOneWidget);
       expect(find.text('panos@hospital.org'), findsOneWidget);
+
+      // Verify Slice 4B Greek Link User dialog
+      fakeRepo
+        ..doctorsToReturn = const [
+          RosterDoctor(
+            id: 'doc-1',
+            name: 'Dr. Panos',
+            departmentId: 'dept-1',
+            positionIds: ['pos-1'],
+          ),
+          RosterDoctor(
+            id: 'doc-dup',
+            name: 'Panos Auto',
+            departmentId: 'dept-1',
+            positionIds: [],
+            linkedUserId: 'usr-1',
+            linkedUserEmail: 'panos@hospital.org',
+          ),
+        ]
+        ..doctorUsersToReturn = const [
+          DepartmentDoctorUser(
+            id: 'usr-1',
+            fullName: 'Panos Auto',
+            email: 'panos@hospital.org',
+            doctorId: 'doc-dup',
+          ),
+        ];
+      await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(TextButton, 'Σύνδεση Χρήστη').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Σύνδεση Χρήστη — Dr. Panos'), findsOneWidget);
+      expect(find.text('Τρέχουσα κάρτα: Panos Auto'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Ακύρωση'));
+      await tester.pumpAndSettle();
     },
   );
 }

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/core/network/api_exception.dart';
 import 'package:frontend/features/auth/domain/models/user.dart';
 import 'package:frontend/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:frontend/l10n/l10n.dart';
+import 'package:frontend/shared/widgets/language_selector.dart';
 
 class SignupScreen extends ConsumerStatefulWidget {
   const SignupScreen({
@@ -46,6 +48,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
@@ -58,14 +61,31 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary,
-                      shape: BoxShape.circle,
+                  SizedBox(
+                    width: double.infinity,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.add,
+                            color: Colors.white,
+                            size: 36,
+                          ),
+                        ),
+                        const Positioned(
+                          top: 0,
+                          right: 0,
+                          child: LanguageSelector(),
+                        ),
+                      ],
                     ),
-                    child: const Icon(Icons.add, color: Colors.white, size: 36),
                   ),
                   const SizedBox(height: 16),
 
@@ -79,7 +99,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   ),
 
                   Text(
-                    'Clinical Scheduling & Management',
+                    l10n.clinicalSchedulingSubtitle,
                     style: TextStyle(
                       fontSize: 14,
                       color: colorScheme.onSurfaceVariant,
@@ -102,7 +122,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Complete Registration',
+                              l10n.completeRegistration,
                               style: TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.bold,
@@ -112,7 +132,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                             const SizedBox(height: 10),
 
                             Text(
-                              'Invitation token',
+                              l10n.invitationTokenLabel,
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -132,7 +152,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                               ),
                               validator: (value) {
                                 if (value == null || value.trim().isEmpty) {
-                                  return 'Invitation token is required';
+                                  return l10n.invitationTokenRequired;
                                 }
                                 return null;
                               },
@@ -145,7 +165,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                   child: Column(
                                     children: [
                                       Text(
-                                        'First Name',
+                                        l10n.firstNameLabel,
                                         style: TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600,
@@ -156,7 +176,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                         key: Key('signup_first_name_field'),
                                         controller: _firstNameController,
                                         decoration: InputDecoration(
-                                          // labelText: 'First name',
+                                          errorMaxLines: 2,
                                           hintText: 'Kostantinos',
                                           border: OutlineInputBorder(
                                             borderRadius: BorderRadius.circular(
@@ -167,7 +187,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                         validator: (value) {
                                           if (value == null ||
                                               value.trim().isEmpty) {
-                                            return 'First name is required';
+                                            return l10n.firstNameRequired;
                                           }
                                           return null;
                                         },
@@ -180,7 +200,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                   child: Column(
                                     children: [
                                       Text(
-                                        'Last Name',
+                                        l10n.lastNameLabel,
                                         style: TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600,
@@ -191,7 +211,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                         key: Key('signup_last_name_field'),
                                         controller: _lastNameController,
                                         decoration: InputDecoration(
-                                          // labelText: 'First name',
+                                          errorMaxLines: 2,
                                           hintText: 'Papadopoulos',
                                           border: OutlineInputBorder(
                                             borderRadius: BorderRadius.circular(
@@ -202,7 +222,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                         validator: (value) {
                                           if (value == null ||
                                               value.trim().isEmpty) {
-                                            return 'Last name is required';
+                                            return l10n.lastNameRequired;
                                           }
                                           return null;
                                         },
@@ -215,7 +235,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                             const SizedBox(height: 10),
 
                             Text(
-                              'Email',
+                              l10n.emailLabel,
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -236,12 +256,12 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                               ),
                               validator: (value) {
                                 if (value == null || value.trim().isEmpty) {
-                                  return 'Email is required';
+                                  return l10n.emailRequired;
                                 }
                                 if (!RegExp(
                                   r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
                                 ).hasMatch(value.trim())) {
-                                  return 'Please enter a valid email address';
+                                  return l10n.emailInvalid;
                                 }
                                 return null;
                               },
@@ -249,7 +269,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                             const SizedBox(height: 10),
 
                             Text(
-                              'Password',
+                              l10n.passwordLabel,
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -283,11 +303,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                               ),
                               validator: (value) {
                                 if (value == null || value.trim().isEmpty) {
-                                  return 'Password is required';
+                                  return l10n.passwordRequired;
                                 }
 
                                 if (value.length < 8) {
-                                  return 'Password must be at least 8 characters';
+                                  return l10n.passwordMinLength;
                                 }
 
                                 return null;
@@ -338,9 +358,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                             ScaffoldMessenger.of(
                                               context,
                                             ).showSnackBar(
-                                              const SnackBar(
+                                              SnackBar(
                                                 content: Text(
-                                                  'Account activated successfully! Please sign in.',
+                                                  l10n.accountActivatedSuccess,
                                                 ),
                                               ),
                                             );
@@ -380,9 +400,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                           color: Colors.white,
                                         ),
                                       )
-                                    : const Text(
-                                        'Activate Account',
-                                        style: TextStyle(
+                                    : Text(
+                                        l10n.activateAccount,
+                                        style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -398,7 +418,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   Column(
                     children: [
                       Text(
-                        'Already have an active account?',
+                        l10n.alreadyHaveAccount,
                         style: TextStyle(
                           fontSize: 14,
                           color: colorScheme.onSurfaceVariant,
@@ -415,7 +435,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                         child: Text(
-                          'Sign in to Dashboard',
+                          l10n.signInToDashboard,
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,

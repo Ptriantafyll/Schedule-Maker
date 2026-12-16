@@ -10,18 +10,16 @@ import 'package:frontend/features/admin/presentation/widgets/excel_upload_dialog
 import 'package:frontend/features/admin/presentation/widgets/generation_mode_dialog.dart';
 import 'package:frontend/features/admin/presentation/widgets/roster_reconciliation_dialog.dart';
 import 'package:frontend/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 class AdminView extends ConsumerStatefulWidget {
-  const AdminView({
-    super.key,
-    this.onSaveFile,
-    this.onPickExcelFile,
-  });
+  const AdminView({super.key, this.onSaveFile, this.onPickExcelFile});
 
   final Future<String?> Function({
     required String fileName,
     required List<int> bytes,
-  })? onSaveFile;
+  })?
+  onSaveFile;
 
   final Future<PlatformFile?> Function()? onPickExcelFile;
 
@@ -120,7 +118,7 @@ class _AdminViewState extends ConsumerState<AdminView> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to preview roster diff: ${e.toString()}'),
+            content: Text(context.l10n.previewRosterDiffFailed(e.toString())),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -158,7 +156,7 @@ class _AdminViewState extends ConsumerState<AdminView> {
     final savedPath = widget.onSaveFile != null
         ? await widget.onSaveFile!(fileName: fileName, bytes: bytes)
         : await FilePicker.saveFile(
-            dialogTitle: 'Save Schedule',
+            dialogTitle: context.l10n.saveScheduleDialogTitle,
             fileName: fileName,
             bytes: Uint8List.fromList(bytes),
             type: FileType.custom,
@@ -169,7 +167,7 @@ class _AdminViewState extends ConsumerState<AdminView> {
 
     if (savedPath != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Schedule exported successfully')),
+        SnackBar(content: Text(context.l10n.scheduleExportedSuccess)),
       );
     }
   }
@@ -181,19 +179,20 @@ class _AdminViewState extends ConsumerState<AdminView> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
+        final dialogL10n = dialogContext.l10n;
         return AlertDialog(
-          title: const Text('Publish Schedule'),
+          title: Text(dialogL10n.publishScheduleTitle),
           content: Text(
-            'Are you sure you want to publish the schedule for ${genState.selectedMonth}? Once published, assignments will be visible to all staff.',
+            context.l10n.publishScheduleConfirmMessage(genState.selectedMonth),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
+              child: Text(dialogL10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Publish'),
+              child: Text(dialogL10n.publish),
             ),
           ],
         );
@@ -213,7 +212,7 @@ class _AdminViewState extends ConsumerState<AdminView> {
     if (nextState.status == GenerationStatus.success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Schedule for $targetMonth published successfully.'),
+          content: Text(context.l10n.schedulePublishedForMonth(targetMonth)),
         ),
       );
     }
@@ -221,6 +220,8 @@ class _AdminViewState extends ConsumerState<AdminView> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     ref.listen<ScheduleGenerationState>(scheduleGenerationControllerProvider, (
       previous,
       next,
@@ -229,10 +230,10 @@ class _AdminViewState extends ConsumerState<AdminView> {
           next.status == GenerationStatus.success &&
           next.source.isNotEmpty) {
         final label = next.source == 'Current Department Roster'
-            ? 'current roster'
+            ? l10n.currentRosterSourceLabel
             : next.source;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Schedule generated from $label')),
+          SnackBar(content: Text(l10n.scheduleGeneratedFrom(label))),
         );
       }
     });
@@ -295,14 +296,15 @@ class _AdminViewState extends ConsumerState<AdminView> {
                         child: Text(
                           genState.errorMessage!,
                           style: TextStyle(
-                            color:
-                                Theme.of(context).colorScheme.onErrorContainer,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onErrorContainer,
                           ),
                         ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.close),
-                        tooltip: 'Dismiss error',
+                        tooltip: l10n.dismissError,
                         onPressed: () {
                           ref
                               .read(

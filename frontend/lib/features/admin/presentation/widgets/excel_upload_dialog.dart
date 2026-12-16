@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 class ExcelUploadSelection {
   const ExcelUploadSelection({
@@ -36,12 +37,13 @@ class _ExcelUploadDialogState extends State<ExcelUploadDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.table_view_outlined),
-          SizedBox(width: 8),
-          Text('Import Schedule Workbook'),
+          const Icon(Icons.table_view_outlined),
+          const SizedBox(width: 8),
+          Flexible(child: Text(l10n.importScheduleWorkbook)),
         ],
       ),
       content: Column(
@@ -49,7 +51,7 @@ class _ExcelUploadDialogState extends State<ExcelUploadDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Select an Excel (.xlsx) file containing doctor rosters and unavailabilities.',
+            l10n.excelUploadSubtitle,
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
@@ -69,13 +71,13 @@ class _ExcelUploadDialogState extends State<ExcelUploadDialog> {
                   ),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Column(
+                child: Column(
                   children: [
-                    Icon(Icons.cloud_upload_outlined, size: 36),
-                    SizedBox(height: 8),
+                    const Icon(Icons.cloud_upload_outlined, size: 36),
+                    const SizedBox(height: 8),
                     Text(
-                      'Click to select .xlsx file',
-                      style: TextStyle(fontWeight: FontWeight.w500),
+                      l10n.clickToSelectXlsx,
+                      style: const TextStyle(fontWeight: FontWeight.w500),
                     ),
                   ],
                 ),
@@ -121,9 +123,9 @@ class _ExcelUploadDialogState extends State<ExcelUploadDialog> {
             ),
           const SizedBox(height: 12),
           CheckboxListTile(
-            title: const Text('Sync department roster with this spreadsheet'),
+            title: Text(l10n.syncRosterCheckboxTitle),
             subtitle: Text(
-              'Update your department permanent roster from this file. When unchecked, creates a one-time export schedule.',
+              l10n.syncRosterCheckboxSubtitle,
               style: Theme.of(context).textTheme.bodySmall,
             ),
             value: _syncRoster,
@@ -136,7 +138,7 @@ class _ExcelUploadDialogState extends State<ExcelUploadDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed: _selectedFile == null
@@ -147,7 +149,7 @@ class _ExcelUploadDialogState extends State<ExcelUploadDialog> {
                       syncRoster: _syncRoster,
                     ),
                   ),
-          child: const Text('Generate Schedule'),
+          child: Text(l10n.generateSchedule),
         ),
       ],
     );

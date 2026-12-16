@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 class AdminMetricCards extends StatelessWidget {
   const AdminMetricCards({
@@ -136,12 +137,13 @@ class AdminMetricCards extends StatelessWidget {
 
   Widget _buildDueDateCard(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
 
     return _buildCardShell(
       context,
       children: [
         Text(
-          'Schedule Due Date',
+          l10n.scheduleDueDate,
           style: theme.textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.bold,
           ),
@@ -172,7 +174,7 @@ class AdminMetricCards extends StatelessWidget {
                 ),
               ),
               child: Text(
-                '$daysLeft Days Left',
+                l10n.daysLeftCount(daysLeft),
                 style: TextStyle(
                   color: isLoading
                       ? theme.colorScheme.onSurfaceVariant
@@ -200,12 +202,13 @@ class AdminMetricCards extends StatelessWidget {
 
   Widget _buildPendingApprovalsCard(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
 
     return _buildCardShell(
       context,
       children: [
         Text(
-          'Pending Approvals',
+          l10n.pendingApprovals,
           style: theme.textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.bold,
           ),
@@ -250,7 +253,7 @@ class AdminMetricCards extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Action required before solve',
+          l10n.actionRequiredBeforeSolve,
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -261,19 +264,20 @@ class AdminMetricCards extends StatelessWidget {
 
   Widget _buildStaffPoolCard(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
 
     return _buildCardShell(
       context,
       children: [
         Text(
-          'Staff Pool & Capacity',
+          l10n.staffPoolAndCapacity,
           style: theme.textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.bold,
           ),
         ),
         const SizedBox(height: 8),
         Text(
-          '$availableStaffCount Doctors',
+          l10n.doctorsCountLabel(availableStaffCount),
           style: theme.textTheme.titleSmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w600,
@@ -282,7 +286,7 @@ class AdminMetricCards extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          '$totalShiftsCount Shifts to Assign',
+          l10n.shiftsToAssignCount(totalShiftsCount),
           style: theme.textTheme.bodyMedium?.copyWith(
             fontWeight: FontWeight.w500,
           ),
@@ -300,6 +304,7 @@ class AdminMetricCards extends StatelessWidget {
 
   Widget _buildBottlenecksCard(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final chips = bottleneckDates.isNotEmpty
         ? bottleneckDates
         : (isLoading
@@ -309,7 +314,7 @@ class AdminMetricCards extends StatelessWidget {
       context,
       children: [
         Text(
-          'Coverage Bottlenecks',
+          l10n.coverageBottlenecks,
           style: theme.textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.bold,
           ),
@@ -320,7 +325,7 @@ class AdminMetricCards extends StatelessWidget {
           children: [
             Flexible(
               child: Text(
-                '$bottleneckDaysCount Tight Days',
+                l10n.tightDaysCount(bottleneckDaysCount),
                 style: theme.textTheme.titleSmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w600,

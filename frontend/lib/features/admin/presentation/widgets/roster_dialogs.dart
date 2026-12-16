@@ -7,6 +7,7 @@ import 'package:frontend/features/admin/domain/models/roster_position.dart';
 import 'package:frontend/features/admin/domain/models/roster_shift.dart';
 import 'package:frontend/features/admin/domain/models/roster_team.dart';
 import 'package:frontend/features/admin/presentation/controllers/roster_management_controller.dart';
+import 'package:frontend/l10n/l10n.dart';
 import 'package:intl/intl.dart';
 
 const List<String> kWeekdayLabels = [
@@ -91,6 +92,7 @@ class _RosterFormDialogState extends State<_RosterFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       title: Text(widget.title),
@@ -107,8 +109,8 @@ class _RosterFormDialogState extends State<_RosterFormDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: widget.onCancel, child: const Text('Cancel')),
-        FilledButton(onPressed: widget.onSave, child: const Text('Save')),
+        TextButton(onPressed: widget.onCancel, child: Text(l10n.cancel)),
+        FilledButton(onPressed: widget.onSave, child: Text(l10n.save)),
       ],
     );
   }
@@ -161,24 +163,27 @@ Future<bool> showRosterConfirmDeleteDialog(
   final scheme = Theme.of(context).colorScheme;
   final result = await showDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: scheme.error,
-            foregroundColor: scheme.onError,
+    builder: (dialogContext) {
+      final dialogL10n = dialogContext.l10n;
+      return AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogL10n.cancel),
           ),
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('Delete'),
-        ),
-      ],
-    ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: scheme.error,
+              foregroundColor: scheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogL10n.delete),
+          ),
+        ],
+      );
+    },
   );
   return result ?? false;
 }
@@ -196,60 +201,64 @@ Future<TeamFormResult?> showRosterTeamDialog(
   return showDialog<TeamFormResult>(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setState) => _RosterFormDialog(
-        title: initialTeam == null ? 'Add Team' : 'Rename Team',
-        formKey: formKey,
-        onCancel: () => Navigator.of(dialogContext).pop(),
-        onSave: () {
-          if (formKey.currentState!.validate()) {
-            Navigator.of(dialogContext).pop(
-              TeamFormResult(
-                name: controller.text.trim(),
-                doctorIds: selectedDoctorIds.toList(),
+      builder: (context, setState) {
+        final l10n = context.l10n;
+        return _RosterFormDialog(
+          title: initialTeam == null ? l10n.addTeam : l10n.renameTeam,
+          formKey: formKey,
+          onCancel: () => Navigator.of(dialogContext).pop(),
+          onSave: () {
+            if (formKey.currentState!.validate()) {
+              Navigator.of(dialogContext).pop(
+                TeamFormResult(
+                  name: controller.text.trim(),
+                  doctorIds: selectedDoctorIds.toList(),
+                ),
+              );
+            }
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                controller: controller,
+                decoration: InputDecoration(
+                  labelText: l10n.teamNameLabel,
+                  hintText: l10n.teamNameHint,
+                  border: const OutlineInputBorder(),
+                ),
+                validator: (value) => (value == null || value.trim().isEmpty)
+                    ? l10n.fieldRequired
+                    : null,
               ),
-            );
-          }
-        },
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextFormField(
-              controller: controller,
-              decoration: const InputDecoration(
-                labelText: 'Team Name',
-                hintText: 'e.g. Cardiology Alpha',
-                border: OutlineInputBorder(),
-              ),
-              validator: (value) =>
-                  (value == null || value.trim().isEmpty) ? 'Required' : null,
-            ),
-            if (initialTeam == null) ...[
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final updated = await showRosterDoctorsChecklistDialog(
-                    context,
-                    title: 'Team Doctors',
-                    doctors: doctors,
-                    teams: teams,
-                    initialSelectedIds: selectedDoctorIds,
-                  );
-                  if (updated != null && context.mounted) {
-                    setState(() {
-                      selectedDoctorIds
-                        ..clear()
-                        ..addAll(updated);
-                    });
-                  }
-                },
-                icon: const Icon(Icons.people_outline, size: 18),
-                label: const Text('Edit Team Doctors'),
-              ),
+              if (initialTeam == null) ...[
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final updated = await showRosterDoctorsChecklistDialog(
+                      context,
+                      title: l10n.teamDoctorsTitle,
+                      doctors: doctors,
+                      teams: teams,
+                      initialSelectedIds: selectedDoctorIds,
+                    );
+                    if (updated != null && context.mounted) {
+                      setState(() {
+                        selectedDoctorIds
+                          ..clear()
+                          ..addAll(updated);
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.people_outline, size: 18),
+                  label: Text(l10n.editTeamDoctors),
+                ),
+              ],
             ],
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     ),
   );
 }
@@ -282,8 +291,10 @@ Future<PositionFormResult?> showRosterPositionDialog(
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setState) {
         final scheme = Theme.of(context).colorScheme;
+        final l10n = context.l10n;
+        final weekdays = localizedWeekdayLabels(l10n);
         return _RosterFormDialog(
-          title: initialPosition == null ? 'Add Position' : 'Edit Position',
+          title: initialPosition == null ? l10n.addPosition : l10n.editPosition,
           formKey: formKey,
           onCancel: () => Navigator.of(dialogContext).pop(),
           onSave: () {
@@ -309,17 +320,17 @@ Future<PositionFormResult?> showRosterPositionDialog(
             children: [
               TextFormField(
                 controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Position Name',
-                  hintText: 'e.g. Emergency Room',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: l10n.positionNameLabel,
+                  hintText: l10n.positionNameHint,
+                  border: const OutlineInputBorder(),
                 ),
                 validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+                    (v == null || v.trim().isEmpty) ? l10n.fieldRequired : null,
               ),
               const SizedBox(height: 16),
               Text(
-                'Active Duty Days',
+                l10n.activeDutyDays,
                 style: Theme.of(context).textTheme.labelLarge,
               ),
               const SizedBox(height: 8),
@@ -330,11 +341,11 @@ Future<PositionFormResult?> showRosterPositionDialog(
                     for (var col = 0; col < 4; col++) ...[
                       if (col > 0) const SizedBox(width: 6),
                       Expanded(
-                        child: (row * 4 + col) < kWeekdayLabels.length
+                        child: (row * 4 + col) < weekdays.length
                             ? SizedBox(
                                 height: 38,
                                 child: _SelectableTile(
-                                  label: kWeekdayLabels[row * 4 + col],
+                                  label: weekdays[row * 4 + col],
                                   selected: selectedDays.contains(
                                     row * 4 + col,
                                   ),
@@ -360,7 +371,7 @@ Future<PositionFormResult?> showRosterPositionDialog(
               if (showDaysError) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Select at least one duty day.',
+                  l10n.selectAtLeastOneDutyDay,
                   style: TextStyle(color: scheme.error, fontSize: 12),
                 ),
               ],
@@ -369,7 +380,7 @@ Future<PositionFormResult?> showRosterPositionDialog(
                 onPressed: () async {
                   final updated = await showRosterDoctorsChecklistDialog(
                     context,
-                    title: 'Eligible Doctors',
+                    title: l10n.eligibleDoctorsTitle,
                     doctors: doctors,
                     teams: teams,
                     initialSelectedIds: selectedDoctorIds,
@@ -384,7 +395,7 @@ Future<PositionFormResult?> showRosterPositionDialog(
                   }
                 },
                 icon: const Icon(Icons.people_outline, size: 18),
-                label: const Text('Edit Eligible Doctors'),
+                label: Text(l10n.editEligibleDoctors),
               ),
             ],
           ),
@@ -476,13 +487,14 @@ class _EligibleDoctorsDialogState extends State<_EligibleDoctorsDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final teamNames = {for (final team in widget.teams) team.id: team.name};
     return AlertDialog(
       title: Text(widget.title),
       content: SizedBox(
         width: 400,
         child: widget.doctors.isEmpty
-            ? const Text('No doctors in roster yet.')
+            ? Text(l10n.noDoctorsInRosterYet)
             : ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 320),
                 child: Scrollbar(
@@ -515,7 +527,7 @@ class _EligibleDoctorsDialogState extends State<_EligibleDoctorsDialog> {
       actions: [
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_selectedIds.toList()),
-          child: const Text('Done'),
+          child: Text(l10n.done),
         ),
       ],
     );
@@ -536,61 +548,64 @@ Future<ShiftFormResult?> showRosterShiftDialog(
   return showDialog<ShiftFormResult>(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setState) => _RosterFormDialog(
-        title: initialShift == null ? 'Add Shift' : 'Edit Shift',
-        formKey: formKey,
-        onCancel: () => Navigator.of(dialogContext).pop(),
-        onSave: () {
-          if (formKey.currentState!.validate()) {
-            Navigator.of(dialogContext).pop(
-              ShiftFormResult(
-                name: nameController.text.trim(),
-                doctorsPerShift: int.parse(doctorsController.text.trim()),
-                grantsDayOff: grantsDayOff,
+      builder: (context, setState) {
+        final l10n = context.l10n;
+        return _RosterFormDialog(
+          title: initialShift == null ? l10n.addShift : l10n.editShift,
+          formKey: formKey,
+          onCancel: () => Navigator.of(dialogContext).pop(),
+          onSave: () {
+            if (formKey.currentState!.validate()) {
+              Navigator.of(dialogContext).pop(
+                ShiftFormResult(
+                  name: nameController.text.trim(),
+                  doctorsPerShift: int.parse(doctorsController.text.trim()),
+                  grantsDayOff: grantsDayOff,
+                ),
+              );
+            }
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameController,
+                decoration: InputDecoration(
+                  labelText: l10n.shiftNameLabel,
+                  hintText: l10n.shiftNameHint,
+                  border: const OutlineInputBorder(),
+                ),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? l10n.fieldRequired : null,
               ),
-            );
-          }
-        },
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              controller: nameController,
-              decoration: const InputDecoration(
-                labelText: 'Shift Name',
-                hintText: 'e.g. Night',
-                border: OutlineInputBorder(),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: doctorsController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: l10n.doctorsPerShiftLabel,
+                  border: const OutlineInputBorder(),
+                ),
+                validator: (v) {
+                  final parsed = int.tryParse((v ?? '').trim());
+                  if (parsed == null || parsed <= 0) {
+                    return l10n.enterWholeNumberMinOne;
+                  }
+                  return null;
+                },
               ),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Required' : null,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: doctorsController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Doctors Per Shift',
-                border: OutlineInputBorder(),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.grantsDayOff),
+                subtitle: Text(l10n.grantsDayOffSubtitle),
+                value: grantsDayOff,
+                onChanged: (v) => setState(() => grantsDayOff = v),
               ),
-              validator: (v) {
-                final parsed = int.tryParse((v ?? '').trim());
-                if (parsed == null || parsed <= 0) {
-                  return 'Enter a whole number >= 1';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 8),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Grants Day Off'),
-              subtitle: const Text('Doctor receives next day off'),
-              value: grantsDayOff,
-              onChanged: (v) => setState(() => grantsDayOff = v),
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     ),
   );
 }
@@ -611,92 +626,95 @@ Future<DoctorFormResult?> showRosterDoctorDialog(
   return showDialog<DoctorFormResult>(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setState) => _RosterFormDialog(
-        title: initialDoctor == null ? 'Add Doctor' : 'Edit Doctor',
-        formKey: formKey,
-        onCancel: () => Navigator.of(dialogContext).pop(),
-        onSave: () {
-          if (formKey.currentState!.validate()) {
-            Navigator.of(dialogContext).pop(
-              DoctorFormResult(
-                name: nameController.text.trim(),
-                teamId: selectedTeamId,
-                positionIds: selectedPositions.toList(),
-              ),
-            );
-          }
-        },
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextFormField(
-              controller: nameController,
-              decoration: const InputDecoration(
-                labelText: 'Doctor Name',
-                hintText: 'e.g. Dr. Panos',
-                border: OutlineInputBorder(),
-              ),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Required' : null,
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String?>(
-              initialValue: teams.any((t) => t.id == selectedTeamId)
-                  ? selectedTeamId
-                  : null,
-              decoration: const InputDecoration(
-                labelText: 'Team',
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                const DropdownMenuItem<String?>(
-                  value: null,
-                  child: Text('No Team'),
+      builder: (context, setState) {
+        final l10n = context.l10n;
+        return _RosterFormDialog(
+          title: initialDoctor == null ? l10n.addDoctor : l10n.editDoctor,
+          formKey: formKey,
+          onCancel: () => Navigator.of(dialogContext).pop(),
+          onSave: () {
+            if (formKey.currentState!.validate()) {
+              Navigator.of(dialogContext).pop(
+                DoctorFormResult(
+                  name: nameController.text.trim(),
+                  teamId: selectedTeamId,
+                  positionIds: selectedPositions.toList(),
                 ),
-                for (final team in teams)
+              );
+            }
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                controller: nameController,
+                decoration: InputDecoration(
+                  labelText: l10n.doctorNameLabel,
+                  hintText: l10n.doctorNameHint,
+                  border: const OutlineInputBorder(),
+                ),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? l10n.fieldRequired : null,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                initialValue: teams.any((t) => t.id == selectedTeamId)
+                    ? selectedTeamId
+                    : null,
+                decoration: InputDecoration(
+                  labelText: l10n.teamFieldLabel,
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
                   DropdownMenuItem<String?>(
-                    value: team.id,
-                    child: Text(team.name),
+                    value: null,
+                    child: Text(l10n.noTeam),
                   ),
-              ],
-              onChanged: (value) => setState(() => selectedTeamId = value),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Eligible Positions',
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-            const SizedBox(height: 8),
-            if (positions.isEmpty)
-              Text(
-                'Create positions first to assign eligibility.',
-                style: Theme.of(context).textTheme.bodySmall,
-              )
-            else
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final pos in positions)
-                    FilterChip(
-                      label: Text(pos.name),
-                      selected: selectedPositions.contains(pos.id),
-                      onSelected: (selected) {
-                        setState(() {
-                          if (selected) {
-                            selectedPositions.add(pos.id);
-                          } else {
-                            selectedPositions.remove(pos.id);
-                          }
-                        });
-                      },
+                  for (final team in teams)
+                    DropdownMenuItem<String?>(
+                      value: team.id,
+                      child: Text(team.name),
                     ),
                 ],
+                onChanged: (value) => setState(() => selectedTeamId = value),
               ),
-          ],
-        ),
-      ),
+              const SizedBox(height: 16),
+              Text(
+                l10n.eligiblePositionsLabel,
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 8),
+              if (positions.isEmpty)
+                Text(
+                  l10n.createPositionsFirstHint,
+                  style: Theme.of(context).textTheme.bodySmall,
+                )
+              else
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final pos in positions)
+                      FilterChip(
+                        label: Text(pos.name),
+                        selected: selectedPositions.contains(pos.id),
+                        onSelected: (selected) {
+                          setState(() {
+                            if (selected) {
+                              selectedPositions.add(pos.id);
+                            } else {
+                              selectedPositions.remove(pos.id);
+                            }
+                          });
+                        },
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        );
+      },
     ),
   );
 }
@@ -757,8 +775,12 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
+          final l10n = context.l10n;
           final daysInMonth = DateUtils.getDaysInMonth(month.year, month.month);
-          final monthLabel = DateFormat('MMMM yyyy').format(month);
+          final monthLabel = DateFormat(
+            'MMMM yyyy',
+            Localizations.localeOf(context).toLanguageTag(),
+          ).format(month);
 
           return AlertDialog(
             title: Text(title),
@@ -773,7 +795,7 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         IconButton(
-                          tooltip: 'Previous month',
+                          tooltip: l10n.previousMonthTooltip,
                           icon: const Icon(Icons.chevron_left),
                           onPressed: () => setDialogState(() {
                             month = DateTime(month.year, month.month - 1);
@@ -785,7 +807,7 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         IconButton(
-                          tooltip: 'Next month',
+                          tooltip: l10n.nextMonthTooltip,
                           icon: const Icon(Icons.chevron_right),
                           onPressed: () => setDialogState(() {
                             month = DateTime(month.year, month.month + 1);
@@ -834,7 +856,7 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Cancel'),
+                child: Text(l10n.cancel),
               ),
               FilledButton(
                 onPressed: selected.isEmpty
@@ -844,7 +866,9 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                         Navigator.of(dialogContext).pop(sorted);
                       },
                 child: Text(
-                  selected.isEmpty ? 'Add Dates' : 'Add (${selected.length})',
+                  selected.isEmpty
+                      ? l10n.addDates
+                      : l10n.addCountButton(selected.length),
                 ),
               ),
             ],
@@ -865,12 +889,13 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final state = ref.watch(rosterManagementControllerProvider);
     final notifier = ref.read(rosterManagementControllerProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
 
     return AlertDialog(
-      title: Text('Schedule Dates — ${widget.doctor.name}'),
+      title: Text(l10n.scheduleDatesTitle(widget.doctor.name)),
       content: SizedBox(
         width: 420,
         child: state.isLoadingDates
@@ -898,34 +923,40 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                         ),
                       ),
                     ],
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Unavailable Dates',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        TextButton.icon(
-                          onPressed: state.isSaving
-                              ? null
-                              : () async {
-                                  final dates = await _pickIsoDates(
-                                    title: 'Select Unavailable Dates',
-                                  );
-                                  if (dates != null && dates.isNotEmpty) {
-                                    await notifier.addDoctorUnavailabilities(
-                                      doctorId: widget.doctor.id,
-                                      dates: dates,
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            l10n.unavailableDates,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          TextButton.icon(
+                            onPressed: state.isSaving
+                                ? null
+                                : () async {
+                                    final dates = await _pickIsoDates(
+                                      title: l10n.selectUnavailableDates,
                                     );
-                                  }
-                                },
-                          icon: const Icon(Icons.add, size: 18),
-                          label: const Text('Add Dates'),
-                        ),
-                      ],
+                                    if (dates != null && dates.isNotEmpty) {
+                                      await notifier.addDoctorUnavailabilities(
+                                        doctorId: widget.doctor.id,
+                                        dates: dates,
+                                      );
+                                    }
+                                  },
+                            icon: const Icon(Icons.add, size: 18),
+                            label: Text(l10n.addDates),
+                          ),
+                        ],
+                      ),
                     ),
                     if (state.selectedDoctorUnavailabilities.isEmpty)
-                      const Text('No unavailable dates.')
+                      Text(l10n.noUnavailableDates)
                     else
                       Wrap(
                         spacing: 6,
@@ -935,7 +966,7 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                             InputChip(
                               label: Text(u.date),
                               deleteButtonTooltipMessage:
-                                  'Remove unavailability ${u.date}',
+                                  l10n.removeUnavailabilityTooltip(u.date),
                               onDeleted: state.isSaving
                                   ? null
                                   : () => notifier.removeDoctorUnavailability(
@@ -947,7 +978,7 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                       ),
                     const Divider(height: 24),
                     Text(
-                      'Pre-Assignments',
+                      l10n.preAssignments,
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                     const SizedBox(height: 8),
@@ -958,10 +989,10 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                             child: DropdownButtonFormField<String>(
                               initialValue: _selectedShiftId,
                               isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Shift',
+                              decoration: InputDecoration(
+                                labelText: l10n.columnShift,
                                 isDense: true,
-                                border: OutlineInputBorder(),
+                                border: const OutlineInputBorder(),
                               ),
                               items: [
                                 for (final shift in widget.shifts)
@@ -984,7 +1015,7 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                                 ? null
                                 : () async {
                                     final dates = await _pickIsoDates(
-                                      title: 'Select Pre-Assignment Dates',
+                                      title: l10n.selectPreAssignmentDates,
                                     );
                                     if (dates != null && dates.isNotEmpty) {
                                       await notifier.addDoctorPreAssignments(
@@ -994,13 +1025,13 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                                       );
                                     }
                                   },
-                            child: const Text('Assign Dates'),
+                            child: Text(l10n.assignDates),
                           ),
                         ],
                       ),
                     const SizedBox(height: 8),
                     if (state.selectedDoctorPreAssignments.isEmpty)
-                      const Text('No pre-assignments.')
+                      Text(l10n.noPreAssignments)
                     else
                       for (final pa in state.selectedDoctorPreAssignments)
                         ListTile(
@@ -1010,7 +1041,7 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                             '${pa.date} · ${_shiftLabel(pa.shiftId)}',
                           ),
                           trailing: IconButton(
-                            tooltip: 'Remove pre-assignment ${pa.date}',
+                            tooltip: l10n.removePreAssignmentTooltip(pa.date),
                             icon: const Icon(Icons.delete_outline, size: 20),
                             onPressed: state.isSaving
                                 ? null
@@ -1027,7 +1058,7 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
+          child: Text(l10n.close),
         ),
       ],
     );
@@ -1040,43 +1071,46 @@ Future<int?> showBulkInviteDialog(BuildContext context) {
 
   return showDialog<int>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Bulk Staff Invite'),
-      content: Form(
-        key: formKey,
-        child: TextFormField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Number of Doctors (1–100)',
-            border: OutlineInputBorder(),
+    builder: (dialogContext) {
+      final dialogL10n = dialogContext.l10n;
+      return AlertDialog(
+        title: Text(dialogL10n.bulkStaffInvite),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: dialogL10n.numberOfDoctorsLabel,
+              border: const OutlineInputBorder(),
+            ),
+            validator: (v) {
+              final parsed = int.tryParse((v ?? '').trim());
+              if (parsed == null || parsed < 1 || parsed > 100) {
+                return dialogL10n.enterNumberBetween1And100;
+              }
+              return null;
+            },
           ),
-          validator: (v) {
-            final parsed = int.tryParse((v ?? '').trim());
-            if (parsed == null || parsed < 1 || parsed > 100) {
-              return 'Enter a number between 1 and 100';
-            }
-            return null;
-          },
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () {
-            if (formKey.currentState!.validate()) {
-              Navigator.of(
-                dialogContext,
-              ).pop(int.parse(controller.text.trim()));
-            }
-          },
-          child: const Text('Generate'),
-        ),
-      ],
-    ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(dialogL10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.of(
+                  dialogContext,
+                ).pop(int.parse(controller.text.trim()));
+              }
+            },
+            child: Text(dialogL10n.generate),
+          ),
+        ],
+      );
+    },
   );
 }
 
@@ -1090,19 +1124,21 @@ Future<void> showGeneratedTokenDialog(
     if (!context.mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Invitation token copied.')));
+    ).showSnackBar(SnackBar(content: Text(context.l10n.invitationTokenCopied)));
   }
-
-  final usageLabel = invitation.maxUses == 1
-      ? 'Single-use invitation${doctorName != null ? ' for $doctorName' : ''}'
-      : 'Bulk invitation · ${invitation.maxUses} uses';
 
   return showDialog<void>(
     context: context,
     builder: (dialogContext) {
       final scheme = Theme.of(dialogContext).colorScheme;
+      final dialogL10n = dialogContext.l10n;
+      final usageLabel = invitation.maxUses == 1
+          ? (doctorName != null
+                ? dialogL10n.singleUseInvitationFor(doctorName)
+                : dialogL10n.singleUseInvitation)
+          : dialogL10n.bulkInvitationUses(invitation.maxUses);
       return AlertDialog(
-        title: const Text('Staff Invitation Created'),
+        title: Text(dialogL10n.staffInvitationCreated),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 400),
           child: Column(
@@ -1132,7 +1168,7 @@ Future<void> showGeneratedTokenDialog(
               ),
               const SizedBox(height: 8),
               Text(
-                'Save or copy this token now — it is shown only once.',
+                dialogL10n.saveOrCopyTokenHint,
                 style: Theme.of(
                   dialogContext,
                 ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -1143,12 +1179,12 @@ Future<void> showGeneratedTokenDialog(
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Close'),
+            child: Text(dialogL10n.close),
           ),
           FilledButton.icon(
             onPressed: copyToken,
             icon: const Icon(Icons.copy_outlined, size: 18),
-            label: const Text('Copy Token'),
+            label: Text(dialogL10n.copyToken),
           ),
         ],
       );
@@ -1195,11 +1231,12 @@ class _LinkDoctorUserDialogState extends ConsumerState<_LinkDoctorUserDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final state = ref.watch(rosterManagementControllerProvider);
     final doctorNames = {for (final d in widget.allDoctors) d.id: d.name};
 
     return AlertDialog(
-      title: Text('Link User — ${widget.doctor.name}'),
+      title: Text(l10n.linkUserTitle(widget.doctor.name)),
       content: SizedBox(
         width: 400,
         child: state.isLoadingDoctorUsers
@@ -1208,7 +1245,7 @@ class _LinkDoctorUserDialogState extends ConsumerState<_LinkDoctorUserDialog> {
                 child: Center(child: CircularProgressIndicator()),
               )
             : state.departmentDoctorUsers.isEmpty
-            ? const Text('No registered doctor accounts found.')
+            ? Text(l10n.noRegisteredDoctorAccounts)
             : ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 320),
                 child: ListView.separated(
@@ -1229,7 +1266,7 @@ class _LinkDoctorUserDialogState extends ConsumerState<_LinkDoctorUserDialog> {
                         children: [
                           Text(user.email),
                           if (currentCardName != null)
-                            Text('Currently on: $currentCardName'),
+                            Text(l10n.currentlyOnDoctorCard(currentCardName)),
                         ],
                       ),
                       onTap: () => Navigator.of(context).pop(user.id),
@@ -1241,7 +1278,7 @@ class _LinkDoctorUserDialogState extends ConsumerState<_LinkDoctorUserDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
       ],
     );

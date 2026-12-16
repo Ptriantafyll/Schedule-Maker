@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/features/admin/data/repositories/schedule_draft_repository.dart';
 import 'package:frontend/features/admin/domain/models/excel_roster_diff.dart';
 import 'package:frontend/features/admin/domain/models/roster_doctor.dart';
@@ -21,9 +22,21 @@ import 'package:frontend/features/dashboard/domain/models/published_assignment.d
 import 'package:frontend/features/dashboard/presentation/widgets/dashboard_view.dart';
 import 'package:frontend/features/schedule/presentation/widgets/published_schedule_view.dart';
 import 'package:frontend/features/schedule/presentation/widgets/requests_placeholder_view.dart';
+import 'package:frontend/l10n/l10n.dart';
 import 'package:frontend/shared/screens/home_shell.dart';
 import 'package:frontend/shared/widgets/bottom_nav_bar.dart';
 import 'package:frontend/shared/widgets/profile_drawer.dart';
+
+class _FakeLocaleStorage implements LocaleStorage {
+  @override
+  Future<void> clearLanguageCode() async {}
+
+  @override
+  Future<String?> readLanguageCode() async => null;
+
+  @override
+  Future<void> saveLanguageCode(String code) async {}
+}
 
 class FakeShellScheduleDraftRepository implements ScheduleDraftRepository {
   int getActiveDraftCallCount = 0;
@@ -188,10 +201,12 @@ void main() {
   Widget createShell({
     required User user,
     FakeShellScheduleDraftRepository? draftRepository,
+    Locale? locale,
   }) {
     return ProviderScope(
       overrides: [
         currentUserProvider.overrideWithValue(user),
+        localeStorageProvider.overrideWithValue(_FakeLocaleStorage()),
         scheduleDraftRepositoryProvider.overrideWithValue(
           draftRepository ?? FakeShellScheduleDraftRepository(),
         ),
@@ -199,7 +214,12 @@ void main() {
           FakeShellDashboardRepository(),
         ),
       ],
-      child: const MaterialApp(home: HomeShell()),
+      child: MaterialApp(
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: const HomeShell(),
+      ),
     );
   }
 
@@ -231,7 +251,7 @@ void main() {
         await tester.pumpWidget(createShell(user: testAdmin));
         await tester.pumpAndSettle();
 
-        expect(find.text('MedShift Admin'), findsOneWidget);
+        expect(find.text('EV-Imeria Admin'), findsOneWidget);
         expect(
           find.descendant(
             of: find.byType(AppBar),
@@ -250,6 +270,17 @@ void main() {
           findsOneWidget,
         );
         expect(find.byType(BottomNavBar), findsOneWidget);
+
+        await tester.pumpWidget(
+          createShell(user: testAdmin, locale: const Locale('el')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('ΕΥ-Ημερία admin'), findsOneWidget);
+        expect(find.text('Αρχική'), findsOneWidget);
+        expect(find.text('Πρόγραμμα'), findsOneWidget);
+        expect(find.text('Αιτήματα'), findsOneWidget);
+        expect(find.text('Διαχείριση'), findsOneWidget);
       },
     );
 

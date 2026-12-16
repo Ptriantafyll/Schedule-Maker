@@ -5,6 +5,7 @@ import 'package:frontend/features/auth/domain/state/auth_state.dart';
 import 'package:frontend/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:frontend/features/auth/presentation/screens/login_screen.dart';
 import 'package:frontend/features/auth/presentation/screens/signup_screen.dart';
+import 'package:frontend/l10n/l10n.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 class AuthGate extends ConsumerStatefulWidget {
@@ -49,13 +50,14 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         return widget.home!;
       }
 
+      final l10n = context.l10n;
       return Scaffold(
         appBar: AppBar(
-          title: const Text('MedShift Dashboard'),
+          title: Text(l10n.fallbackDashboardTitle),
           actions: [
             IconButton(
               icon: const Icon(Icons.logout),
-              tooltip: 'Log Out',
+              tooltip: l10n.logOut,
               onPressed: () {
                 ref.read(authControllerProvider.notifier).logout();
               },
@@ -67,18 +69,18 @@ class _AuthGateState extends ConsumerState<AuthGate> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                'Authenticated: ${user.fullName}',
+                l10n.authenticatedAs(user.fullName),
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 8),
-              Text('Role: ${user.role.displayName}'),
+              Text('${l10n.roleLabel}: ${user.role.localizedName(l10n)}'),
               const SizedBox(height: 24),
               FilledButton.icon(
                 icon: const Icon(Icons.logout),
-                label: const Text('Log Out'),
+                label: Text(l10n.logOut),
                 onPressed: () {
                   ref.read(authControllerProvider.notifier).logout();
                 },

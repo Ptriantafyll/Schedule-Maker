@@ -1,13 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/features/auth/data/repositories/auth_repository.dart';
 import 'package:frontend/features/auth/domain/models/user.dart';
 import 'package:frontend/features/auth/domain/models/user_role.dart';
 import 'package:frontend/features/auth/domain/state/auth_state.dart';
 import 'package:frontend/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:frontend/l10n/l10n.dart';
+import 'package:frontend/shared/widgets/language_selector.dart';
 import 'package:frontend/shared/widgets/profile_drawer.dart';
 import 'package:frontend/theme/app_theme.dart';
+
+class _FakeLocaleStorage implements LocaleStorage {
+  @override
+  Future<void> clearLanguageCode() async {}
+
+  @override
+  Future<String?> readLanguageCode() async => null;
+
+  @override
+  Future<void> saveLanguageCode(String code) async {}
+}
 
 class FakeAuthRepository implements AuthRepository {
   int logoutCallCount = 0;
@@ -51,17 +65,21 @@ void main() {
     fakeRepository = FakeAuthRepository();
   });
 
-  Widget createWidgetUnderTest({User? user}) {
+  Widget createWidgetUnderTest({User? user, Locale? locale}) {
     return ProviderScope(
       overrides: [
         authRepositoryProvider.overrideWithValue(fakeRepository),
+        localeStorageProvider.overrideWithValue(_FakeLocaleStorage()),
         if (user != null)
           currentUserProvider.overrideWithValue(user)
         else
           currentUserProvider.overrideWithValue(null),
       ],
-      child: const MaterialApp(
-        home: Scaffold(
+      child: MaterialApp(
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: const Scaffold(
           body: ProfileDrawer(),
         ),
       ),
@@ -76,6 +94,18 @@ void main() {
       expect(find.text('System Administrator'), findsOneWidget);
       expect(find.text('admin@hospital.org'), findsOneWidget);
       expect(find.text('Super Admin'), findsOneWidget);
+      expect(find.byType(LanguageSelector), findsOneWidget);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(user: testUser, locale: const Locale('el')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ρόλος'), findsOneWidget);
+      expect(find.text('Υπερδιαχειριστής'), findsOneWidget);
+      expect(find.text('Σκούρο Θέμα'), findsOneWidget);
+      expect(find.text('Γλώσσα'), findsOneWidget);
+      expect(find.text('Αποσύνδεση'), findsOneWidget);
     });
 
     testWidgets('renders fallback guest title when user is null', (tester) async {
@@ -84,6 +114,14 @@ void main() {
 
       expect(find.text('Guest'), findsOneWidget);
       expect(find.text('Not signed in'), findsOneWidget);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(user: null, locale: const Locale('el')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Επισκέπτης'), findsOneWidget);
+      expect(find.text('Χωρίς σύνδεση'), findsOneWidget);
     });
 
     testWidgets('tapping Log Out triggers authController logout', (tester) async {

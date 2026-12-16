@@ -3,11 +3,25 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/core/network/api_exception.dart';
 import 'package:frontend/features/auth/data/repositories/auth_repository.dart';
 import 'package:frontend/features/auth/domain/models/user.dart';
 import 'package:frontend/features/auth/domain/models/user_role.dart';
 import 'package:frontend/features/auth/presentation/screens/signup_screen.dart';
+import 'package:frontend/l10n/l10n.dart';
+import 'package:frontend/shared/widgets/language_selector.dart';
+
+class _FakeLocaleStorage implements LocaleStorage {
+  @override
+  Future<void> clearLanguageCode() async {}
+
+  @override
+  Future<String?> readLanguageCode() async => null;
+
+  @override
+  Future<void> saveLanguageCode(String code) async {}
+}
 
 class FakeAuthRepository implements AuthRepository {
   User? userToReturnOnSignup;
@@ -77,12 +91,17 @@ void main() {
     VoidCallback? onNavigateToLogin,
     void Function(User user)? onSignupSuccess,
     String? initialInvitationToken,
+    Locale? locale,
   }) {
     return ProviderScope(
       overrides: [
         authRepositoryProvider.overrideWithValue(fakeRepository),
+        localeStorageProvider.overrideWithValue(_FakeLocaleStorage()),
       ],
       child: MaterialApp(
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: SignupScreen(
           onNavigateToLogin: onNavigateToLogin,
           onSignupSuccess: onSignupSuccess,
@@ -120,11 +139,31 @@ void main() {
       expect(find.text('Password'), findsOneWidget);
 
       // Action Button
+      expect(find.byType(LanguageSelector), findsOneWidget);
       expect(find.text('Activate Account'), findsOneWidget);
 
       // Bottom Navigation
       expect(find.text('Already have an active account?'), findsOneWidget);
       expect(find.textContaining(RegExp(r'Sign in to Dashboard', caseSensitive: false)), findsOneWidget);
+
+      // Greek mobile layout verification (360px)
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(createWidgetUnderTest(locale: const Locale('el')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Κλινικός Προγραμματισμός & Διαχείριση'), findsOneWidget);
+      expect(find.text('Ολοκλήρωση Εγγραφής'), findsOneWidget);
+      expect(find.text('Κωδικός Πρόσκλησης'), findsOneWidget);
+      expect(find.text('Όνομα'), findsOneWidget);
+      expect(find.text('Επώνυμο'), findsOneWidget);
+      expect(find.text('Διεύθυνση Email'), findsOneWidget);
+      expect(find.text('Κωδικός Πρόσβασης'), findsOneWidget);
+      expect(find.text('Ενεργοποίηση Λογαριασμού'), findsOneWidget);
+      expect(find.text('Έχετε ήδη ενεργό λογαριασμό;'), findsOneWidget);
+      expect(find.text('Σύνδεση στην Εφαρμογή'), findsOneWidget);
       // Footer deferred while Help Desk banner is commented out (see BL-005).
       // expect(find.textContaining('Need assistance? Contact the Help Desk (Ext. 4420)'), findsOneWidget);
     });

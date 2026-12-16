@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:frontend/features/admin/domain/models/schedule_draft.dart';
+import 'package:frontend/l10n/l10n.dart';
+import 'package:intl/intl.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 enum CanvasViewMode { calendar, table }
@@ -71,6 +73,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
   }
 
   Widget _buildSolvingBanner(ThemeData theme) {
+    final l10n = context.l10n;
     final elapsedSeconds = widget.solvingStartedAt != null
         ? DateTime.now()
             .difference(widget.solvingStartedAt!)
@@ -94,7 +97,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Generating schedule in the background... (${elapsedSeconds}s elapsed)',
+                  l10n.generatingScheduleInBackground(elapsedSeconds),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -133,6 +136,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
   );
 
   Widget _buildPublishButton({bool isCompact = false}) {
+    final l10n = context.l10n;
     final isAlreadyPublished = widget.draft?.isPublished ?? false;
     final isOneTime = widget.draft?.isOneTime ?? false;
     final isEnabled =
@@ -144,11 +148,11 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
 
     final String tooltipMessage;
     if (isOneTime) {
-      tooltipMessage = 'One-time Excel schedules are for export only';
+      tooltipMessage = l10n.oneTimeExportOnlyTooltip;
     } else if (isAlreadyPublished) {
-      tooltipMessage = 'Schedule is already published';
+      tooltipMessage = l10n.scheduleAlreadyPublishedTooltip;
     } else {
-      tooltipMessage = 'Publish Schedule';
+      tooltipMessage = l10n.publishScheduleTitle;
     }
 
     if (isCompact) {
@@ -180,12 +184,13 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
               )
             : const Icon(Icons.cloud_upload_outlined, size: 18),
         onPressed: onPressed,
-        label: const Text('Publish Schedule'),
+        label: Text(l10n.publishScheduleTitle),
       ),
     );
   }
 
   Widget _buildExportButton({bool isCompact = false}) {
+    final l10n = context.l10n;
     if (isCompact) {
       if (widget.isExporting) {
         return const SizedBox(
@@ -196,7 +201,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
       }
       return IconButton(
         onPressed: widget.isLoading ? null : widget.onExportPressed,
-        tooltip: 'Export to Excel',
+        tooltip: l10n.exportToExcel,
         icon: const Icon(Icons.file_download_outlined),
       );
     }
@@ -205,7 +210,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
       onPressed: (widget.isLoading || widget.isExporting)
           ? null
           : widget.onExportPressed,
-      label: const Text('Export to Excel'),
+      label: Text(l10n.exportToExcel),
       icon: widget.isExporting
           ? const SizedBox(
               width: 14,
@@ -217,6 +222,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
   }
 
   Widget _buildSummaryBar(ThemeData theme, ScheduleDraft draft) {
+    final l10n = context.l10n;
     final isOptimal = draft.solverStatus.toUpperCase() == 'OPTIMAL';
     final badgeBg = widget.isLoading
         ? theme.colorScheme.surfaceContainerHighest
@@ -239,8 +245,8 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
         children: [
           Tooltip(
             message: isOptimal
-                ? 'Mathematically optimal schedule within solver tolerance.'
-                : 'Valid schedule returned early after reaching the solver plateau or time limit.',
+                ? l10n.optimalSolverTooltip
+                : l10n.feasibleSolverTooltip,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
@@ -258,7 +264,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
             ),
           ),
           Text(
-            '${draft.totalDuties} Duties',
+            l10n.dutiesCount(draft.totalDuties),
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.w600,
             ),
@@ -276,44 +282,62 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
   }
 
   Widget _buildTable(ThemeData theme, ScheduleDraft draft) {
+    final l10n = context.l10n;
     if (draft.assignments.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(child: Text('No shift assignments found')),
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: Center(child: Text(l10n.noShiftAssignmentsFound)),
       );
     }
+
+    final isGreek = Localizations.localeOf(context).languageCode == 'el';
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: DataTable(
-        columns: const [
-          DataColumn(
-            label: Text('Date', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-          DataColumn(
-            label: Text('Day', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
+        columns: [
           DataColumn(
             label: Text(
-              'Doctor',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              l10n.columnDate,
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
           DataColumn(
             label: Text(
-              'Position',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              l10n.columnDay,
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
           DataColumn(
-            label: Text('Shift', style: TextStyle(fontWeight: FontWeight.bold)),
+            label: Text(
+              l10n.columnDoctor,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+          DataColumn(
+            label: Text(
+              l10n.columnPosition,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+          DataColumn(
+            label: Text(
+              l10n.columnShift,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
         ],
         rows: draft.assignments.map((assignment) {
+          final parsedDate =
+              isGreek ? DateTime.tryParse(assignment.date) : null;
+          final dayLabel = parsedDate != null
+              ? DateFormat.EEEE('el').format(parsedDate)
+              : assignment.dayName;
+
           return DataRow(
             cells: [
               DataCell(Text(assignment.date)),
-              DataCell(Text(assignment.dayName)),
+              DataCell(Text(dayLabel)),
               DataCell(Text(assignment.doctorName)),
               DataCell(Text(assignment.position)),
               DataCell(Text(assignment.shift)),
@@ -325,7 +349,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
   }
 
   Widget _buildWeekdayHeader(ThemeData theme) {
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final weekdays = localizedWeekdayLabels(context.l10n);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -425,6 +449,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
     String selectedDateString,
     List<ScheduleAssignment> assignments,
   ) {
+    final l10n = context.l10n;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -436,14 +461,14 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Assignments for $selectedDateString',
+            l10n.assignmentsForDate(selectedDateString),
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 8),
           if (assignments.isEmpty)
-            const Text('No shifts assigned for this date')
+            Text(l10n.noShiftsForDate)
           else
             ...assignments.map((assignment) {
               return Card(
@@ -461,7 +486,10 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   subtitle: Text(
-                    '${assignment.position} • ${assignment.shift} Shift',
+                    l10n.assignmentSubtitle(
+                      assignment.position,
+                      assignment.shift,
+                    ),
                   ),
                 ),
               );
@@ -550,6 +578,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
 
   Widget _buildEmptyState(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 56),
@@ -568,7 +597,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Awaiting Generation',
+              l10n.awaitingGeneration,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -577,7 +606,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Text(
-                'Click "Generate Schedule" above or import an Excel spreadsheet to produce optimized monthly assignments.',
+                l10n.awaitingGenerationSubtitle,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -593,6 +622,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final isSkeleton = widget.isLoading && widget.draft == null;
     final effectiveDraft = isSkeleton ? _skeletonDraft : widget.draft;
     final hasDraft = widget.isGenerated || effectiveDraft != null;
@@ -620,51 +650,55 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final isCompact = constraints.maxWidth < 500;
-                    return Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            'Draft Preview Canvas',
+                    return SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          Text(
+                            l10n.draftPreviewCanvas,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (hasDraft) ...[
-                              _buildExportButton(isCompact: isCompact),
-                              const SizedBox(width: 4),
-                              _buildPublishButton(isCompact: isCompact),
-                              const SizedBox(width: 4),
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (hasDraft) ...[
+                                _buildExportButton(isCompact: isCompact),
+                                _buildPublishButton(isCompact: isCompact),
+                              ],
+                              IconButton(
+                                isSelected: _viewMode == CanvasViewMode.calendar,
+                                onPressed: widget.isLoading
+                                    ? null
+                                    : () => setState(
+                                        () =>
+                                            _viewMode = CanvasViewMode.calendar,
+                                      ),
+                                icon: const Icon(Icons.calendar_view_month),
+                                tooltip: l10n.calendarViewTooltip,
+                              ),
+                              IconButton(
+                                isSelected: _viewMode == CanvasViewMode.table,
+                                onPressed: widget.isLoading
+                                    ? null
+                                    : () => setState(
+                                        () => _viewMode = CanvasViewMode.table,
+                                      ),
+                                icon: const Icon(Icons.table_chart_outlined),
+                                tooltip: l10n.tableViewTooltip,
+                              ),
                             ],
-                            IconButton(
-                              isSelected: _viewMode == CanvasViewMode.calendar,
-                              onPressed: widget.isLoading
-                                  ? null
-                                  : () => setState(
-                                      () => _viewMode = CanvasViewMode.calendar,
-                                    ),
-                              icon: const Icon(Icons.calendar_view_month),
-                              tooltip: 'Calendar View',
-                            ),
-                            IconButton(
-                              isSelected: _viewMode == CanvasViewMode.table,
-                              onPressed: widget.isLoading
-                                  ? null
-                                  : () => setState(
-                                      () => _viewMode = CanvasViewMode.table,
-                                    ),
-                              icon: const Icon(Icons.table_chart_outlined),
-                              tooltip: 'Table View',
-                            ),
-                          ],
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -692,7 +726,7 @@ class _DraftPreviewCanvasState extends State<DraftPreviewCanvas> {
                   padding: const EdgeInsets.all(16),
                   child:
                       widget.generatedContent ??
-                      const Center(child: Text('Draft Schedule Generated')),
+                      Center(child: Text(l10n.draftScheduleGenerated)),
                 ),
             ],
           ),

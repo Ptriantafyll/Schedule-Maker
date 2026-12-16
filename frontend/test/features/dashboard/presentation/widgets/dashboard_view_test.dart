@@ -7,6 +7,7 @@ import 'package:frontend/features/auth/presentation/controllers/auth_controller.
 import 'package:frontend/features/dashboard/domain/models/published_assignment.dart';
 import 'package:frontend/features/dashboard/presentation/controllers/dashboard_controller.dart';
 import 'package:frontend/features/dashboard/presentation/widgets/dashboard_view.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 class _StubDashboardController extends DashboardController {
   _StubDashboardController(this.initialState);
@@ -50,6 +51,7 @@ void main() {
     required DashboardState state,
     VoidCallback? onViewFullSchedule,
     DateTime? now,
+    Locale? locale,
   }) {
     return ProviderScope(
       overrides: [
@@ -59,6 +61,13 @@ void main() {
         ),
       ],
       child: MaterialApp(
+        locale: locale,
+        localizationsDelegates: locale == null
+            ? null
+            : AppLocalizations.localizationsDelegates,
+        supportedLocales: locale == null
+            ? const [Locale('en')]
+            : AppLocalizations.supportedLocales,
         home: Scaffold(
           body: DashboardView(
             onViewFullSchedule: onViewFullSchedule,
@@ -130,6 +139,37 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(viewFullScheduleTapped, isTrue);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: doctorUser,
+          now: DateTime(2026, 11, 10),
+          onViewFullSchedule: () {},
+          locale: const Locale('el'),
+          state: const DashboardState(
+            targetMonth: '2026-11',
+            isMonthPublished: true,
+            nextShift: nextShift,
+            upcomingShifts: [nextShift, secondShift],
+            totalDutiesCount: 5,
+            weekendDutiesCount: 2,
+            teamName: 'Alpha Team',
+            eligiblePositionNames: ['Emergency', 'ICU'],
+            rosterHeadcount: 12,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Δημοσιευμένο'), findsOneWidget);
+      expect(find.text('Επόμενη Βάρδια'), findsOneWidget);
+      expect(find.text('Αύριο'), findsOneWidget);
+      expect(find.text('Συνολικές Εφημερίες'), findsOneWidget);
+      expect(find.text('Εφημερίες Σαβ/Κυρ'), findsOneWidget);
+      expect(find.text('Ομάδα & Θέσεις'), findsOneWidget);
+      expect(find.text('Ομάδα: Alpha Team'), findsOneWidget);
+      expect(find.text('Προσεχείς Βάρδιες'), findsOneWidget);
+      expect(find.text('Προβολή Πλήρους Προγράμματος'), findsOneWidget);
     });
 
     testWidgets('shows Awaiting Publication and empty next-shift state for doctor', (
@@ -152,6 +192,24 @@ void main() {
       expect(find.text('Awaiting Publication'), findsOneWidget);
       expect(find.text('No upcoming shifts scheduled'), findsOneWidget);
       expect(find.textContaining('Alpha Team'), findsOneWidget);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: doctorUser,
+          now: DateTime(2026, 11, 10),
+          locale: const Locale('el'),
+          state: const DashboardState(
+            targetMonth: '2026-11',
+            isMonthPublished: false,
+            teamName: 'Alpha Team',
+            eligiblePositionNames: ['Emergency'],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Αναμονή Δημοσίευσης'), findsOneWidget);
+      expect(find.text('Δεν υπάρχουν προσεχείς βάρδιες'), findsOneWidget);
     });
 
     testWidgets('renders DepartmentOverviewView Today on Duty and metrics for viewer', (
@@ -189,6 +247,26 @@ void main() {
       expect(find.textContaining('Emergency'), findsOneWidget);
       expect(find.text('18'), findsOneWidget);
       expect(find.text('9'), findsOneWidget);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: viewerUser,
+          now: DateTime(2026, 11, 10),
+          locale: const Locale('el'),
+          state: const DashboardState(
+            targetMonth: '2026-11',
+            isMonthPublished: true,
+            todayAssignments: [todayShift],
+            totalDutiesCount: 18,
+            rosterHeadcount: 9,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Συνολικές Εφημερίες Μήνα'), findsOneWidget);
+      expect(find.text('Δύναμη Προσωπικού'), findsOneWidget);
+      expect(find.text('Σήμερα σε Εφημερία'), findsOneWidget);
     });
 
     testWidgets('shows department notice for superAdmin without departmentId', (
@@ -206,6 +284,20 @@ void main() {
         find.textContaining('Select or manage a department'),
         findsOneWidget,
       );
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: superAdminUser,
+          locale: const Locale('el'),
+          state: const DashboardState(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Επιλέξτε ή διαχειριστείτε ένα τμήμα'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('shows error message when errorMessage is present', (tester) async {
@@ -218,6 +310,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Failed to load dashboard'), findsOneWidget);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          user: doctorUser,
+          locale: const Locale('el'),
+          state: const DashboardState(errorMessage: 'Failed to load dashboard'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Επανάληψη'), findsOneWidget);
     });
   });
 }

@@ -13,6 +13,7 @@ import 'package:frontend/features/admin/domain/models/schedule_generation_job.da
 import 'package:frontend/features/admin/domain/models/schedule_summary.dart';
 import 'package:frontend/features/admin/domain/models/target_month_info.dart';
 import 'package:frontend/features/admin/presentation/widgets/admin_view.dart';
+import 'package:frontend/features/admin/presentation/widgets/draft_preview_canvas.dart';
 import 'package:frontend/features/admin/presentation/widgets/excel_upload_dialog.dart';
 import 'package:frontend/features/admin/presentation/widgets/generation_mode_dialog.dart';
 import 'package:frontend/features/admin/presentation/widgets/roster_reconciliation_dialog.dart';
@@ -20,6 +21,7 @@ import 'package:frontend/features/admin/presentation/controllers/schedule_genera
 import 'package:frontend/features/auth/domain/models/user.dart';
 import 'package:frontend/features/auth/domain/models/user_role.dart';
 import 'package:frontend/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 base class FakePlatformFile extends PlatformFile {
   FakePlatformFile({
@@ -248,10 +250,17 @@ void main() {
   Widget wrapInApp({
     required ProviderContainer container,
     required Widget child,
+    Locale? locale,
   }) {
     return UncontrolledProviderScope(
+      key: locale == null ? null : ValueKey(locale),
       container: container,
-      child: MaterialApp(home: Scaffold(body: child)),
+      child: MaterialApp(
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(body: child),
+      ),
     );
   }
 
@@ -731,6 +740,38 @@ void main() {
 
         expect(fakeRepo.publishScheduleDraftCallCount, equals(1));
         expect(find.textContaining('published successfully'), findsOneWidget);
+
+        // Greek publish dialog & confirmation snackbar
+        final elContainer = createContainer(
+          repository: FakeAdminViewScheduleDraftRepository()
+            ..draftToReturn =
+                FakeAdminViewScheduleDraftRepository._createSampleDraft(),
+        );
+        await tester.pumpWidget(
+          wrapInApp(
+            container: elContainer,
+            locale: const Locale('el'),
+            child: const AdminView(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final elPublishBtn = find.descendant(
+          of: find.byType(DraftPreviewCanvas),
+          matching: find.byType(FilledButton),
+        );
+        await tester.ensureVisible(elPublishBtn);
+        await tester.tap(elPublishBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Δημοσίευση Προγράμματος'), findsAtLeastNWidgets(1));
+        expect(find.text('Ακύρωση'), findsOneWidget);
+        await tester.tap(find.text('Δημοσίευση'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Το πρόγραμμα για 2026-11 δημοσιεύτηκε επιτυχώς.'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -746,12 +787,16 @@ void main() {
         final container = createContainer(repository: fakeRepo);
 
         await tester.pumpWidget(
-          wrapInApp(container: container, child: const AdminView()),
+          wrapInApp(
+            container: container,
+            locale: const Locale('el'),
+            child: const AdminView(),
+          ),
         );
         await tester.pumpAndSettle();
 
         expect(find.text('Persistent error banner message'), findsOneWidget);
-        await tester.tap(find.byTooltip('Dismiss error'));
+        await tester.tap(find.byTooltip('Απόρριψη σφάλματος'));
         await tester.pumpAndSettle();
 
         expect(find.text('Persistent error banner message'), findsNothing);

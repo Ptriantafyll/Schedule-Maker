@@ -7,6 +7,7 @@ import 'package:frontend/features/dashboard/presentation/widgets/dashboard_view.
 import 'package:frontend/features/schedule/presentation/controllers/published_schedule_controller.dart';
 import 'package:frontend/features/schedule/presentation/widgets/published_schedule_view.dart';
 import 'package:frontend/features/schedule/presentation/widgets/requests_placeholder_view.dart';
+import 'package:frontend/l10n/l10n.dart';
 import 'package:frontend/shared/widgets/bottom_nav_bar.dart';
 import 'package:frontend/shared/widgets/profile_drawer.dart';
 
@@ -48,7 +49,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isAdmin ? 'MedShift Admin' : 'MedShift'),
+        title: Text(
+          isAdmin ? context.l10n.adminBrandTitle : context.l10n.brandTitle,
+        ),
         leading: Builder(
           builder: (scaffoldContext) => IconButton(
             icon: const CircleAvatar(

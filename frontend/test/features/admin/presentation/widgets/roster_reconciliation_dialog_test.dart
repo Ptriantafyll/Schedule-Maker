@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/admin/domain/models/excel_roster_diff.dart';
 import 'package:frontend/features/admin/presentation/widgets/roster_reconciliation_dialog.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 void main() {
   const sampleDiff = ExcelRosterDiff(
@@ -50,6 +51,31 @@ void main() {
       expect(find.text('Team Beta'), findsOneWidget);
       expect(find.text('ER'), findsOneWidget);
       expect(find.text('ICU'), findsOneWidget);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          locale: Locale('el'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: RosterReconciliationDialog(diff: sampleDiff),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Εναρμόνιση Αλλαγών Δυναμικού'), findsOneWidget);
+      expect(find.text('Ελλείπουν από το Αρχείο (2)'), findsOneWidget);
+      expect(find.text('Ομάδα Alpha'), findsOneWidget);
+      expect(find.text('Χωρίς ομάδα'), findsOneWidget);
+      expect(find.text('Νέοι στο Αρχείο (1)'), findsOneWidget);
+      expect(find.text('Ομάδα Beta'), findsOneWidget);
+      expect(find.text('Διατήρηση'), findsNWidgets(2));
+      expect(find.text('Αφαίρεση'), findsNWidgets(2));
+      expect(find.text('Προσθήκη'), findsOneWidget);
+      expect(find.text('Παράλειψη'), findsOneWidget);
+      expect(find.text('Ακύρωση'), findsOneWidget);
+      expect(find.text('Επιβεβαίωση & Δημιουργία'), findsOneWidget);
     });
 
     testWidgets('confirming with default selections returns empty lists (keep all missing, add all new)', (tester) async {

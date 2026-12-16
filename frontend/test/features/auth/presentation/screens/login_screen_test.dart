@@ -3,11 +3,25 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/core/network/api_exception.dart';
 import 'package:frontend/features/auth/data/repositories/auth_repository.dart';
 import 'package:frontend/features/auth/domain/models/user.dart';
 import 'package:frontend/features/auth/domain/models/user_role.dart';
 import 'package:frontend/features/auth/presentation/screens/login_screen.dart';
+import 'package:frontend/l10n/l10n.dart';
+import 'package:frontend/shared/widgets/language_selector.dart';
+
+class _FakeLocaleStorage implements LocaleStorage {
+  @override
+  Future<void> clearLanguageCode() async {}
+
+  @override
+  Future<String?> readLanguageCode() async => null;
+
+  @override
+  Future<void> saveLanguageCode(String code) async {}
+}
 
 class FakeAuthRepository implements AuthRepository {
   User? userToReturnOnLogin;
@@ -67,12 +81,19 @@ void main() {
     fakeRepository = FakeAuthRepository();
   });
 
-  Widget createWidgetUnderTest({VoidCallback? onNavigateToSignup}) {
+  Widget createWidgetUnderTest({
+    VoidCallback? onNavigateToSignup,
+    Locale? locale,
+  }) {
     return ProviderScope(
       overrides: [
         authRepositoryProvider.overrideWithValue(fakeRepository),
+        localeStorageProvider.overrideWithValue(_FakeLocaleStorage()),
       ],
       child: MaterialApp(
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: LoginScreen(
           onNavigateToSignup: onNavigateToSignup,
         ),
@@ -100,10 +121,28 @@ void main() {
       expect(find.text('Password'), findsOneWidget);
 
       // Buttons and Links
+      expect(find.byType(LanguageSelector), findsOneWidget);
       expect(find.text('Forgot Password?'), findsOneWidget);
       expect(find.text('Login to Dashboard'), findsOneWidget);
       expect(find.text('New staff member?'), findsOneWidget);
       expect(find.textContaining('Complete Onboarding Registration'), findsOneWidget);
+
+      // Greek mobile layout verification (360px)
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(createWidgetUnderTest(locale: const Locale('el')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Κλινικός Προγραμματισμός & Διαχείριση'), findsOneWidget);
+      expect(find.text('Σύνδεση Προσωπικού'), findsOneWidget);
+      expect(find.text('Διεύθυνση Email'), findsOneWidget);
+      expect(find.text('Κωδικός Πρόσβασης'), findsOneWidget);
+      expect(find.text('Ξεχάσατε τον κωδικό;'), findsOneWidget);
+      expect(find.text('Είσοδος στο Σύστημα'), findsOneWidget);
+      expect(find.text('Νέο μέλος προσωπικού;'), findsOneWidget);
+      expect(find.text('Εγγραφή'), findsOneWidget);
 
       // Footer deferred while Help Desk banner is commented out (see BL-005).
       // expect(find.textContaining('Need assistance? Contact the Help Desk (Ext. 4420)'), findsOneWidget);

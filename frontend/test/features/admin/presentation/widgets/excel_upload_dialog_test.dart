@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/admin/presentation/widgets/excel_upload_dialog.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 base class FakePlatformFile extends PlatformFile {
   FakePlatformFile({
@@ -62,6 +63,29 @@ void main() {
 
       final generateButton = tester.widget<FilledButton>(generateButtonFinder);
       expect(generateButton.onPressed, isNull);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          locale: Locale('el'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ExcelUploadDialog(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Εισαγωγή Αρχείου Προγράμματος'), findsOneWidget);
+      expect(find.text('Κάντε κλικ για επιλογή αρχείου .xlsx'), findsOneWidget);
+      expect(find.text('Ακύρωση'), findsOneWidget);
+
+      final greekGenerateFinder = find.widgetWithText(
+        FilledButton,
+        'Δημιουργία Προγράμματος',
+      );
+      expect(greekGenerateFinder, findsOneWidget);
+      expect(tester.widget<FilledButton>(greekGenerateFinder).onPressed, isNull);
     });
 
     testWidgets('picking a file displays filename, formatted size, and enables generate button', (tester) async {
@@ -145,6 +169,26 @@ void main() {
 
       final checkbox = tester.widget<CheckboxListTile>(find.byType(CheckboxListTile));
       expect(checkbox.value, isFalse);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('el'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ExcelUploadDialog(
+              onPickFile: () async => testFile,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Συγχρονισμός δυναμικού τμήματος με αυτό το αρχείο'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('εφάπαξ πρόγραμμα'), findsOneWidget);
     });
 
     testWidgets('tapping Generate Schedule pops dialog returning ExcelUploadSelection with syncRoster false by default', (tester) async {

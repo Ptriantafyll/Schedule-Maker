@@ -4,21 +4,23 @@ import 'package:frontend/features/auth/domain/models/user_role.dart';
 import 'package:frontend/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:frontend/features/dashboard/domain/models/published_assignment.dart';
 import 'package:frontend/features/schedule/presentation/controllers/published_schedule_controller.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 class PublishedScheduleView extends ConsumerWidget {
   const PublishedScheduleView({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final user = ref.watch(currentUserProvider);
     final state = ref.watch(publishedScheduleControllerProvider);
     final notifier = ref.read(publishedScheduleControllerProvider.notifier);
 
     if (user != null &&
         (!user.role.requiresDepartment || user.departmentId == null)) {
-      return const _ScheduleNoticeCard(
+      return _ScheduleNoticeCard(
         icon: Icons.info_outline,
-        message: 'Select or manage a department to view published schedules.',
+        message: l10n.departmentRequiredScheduleNotice,
       );
     }
 
@@ -31,7 +33,7 @@ class PublishedScheduleView extends ConsumerWidget {
         icon: Icons.error_outline,
         isError: true,
         message: state.errorMessage!,
-        actionLabel: 'Retry',
+        actionLabel: l10n.retry,
         onAction: () => notifier.loadInitialSchedule(),
       );
     }
@@ -54,14 +56,14 @@ class PublishedScheduleView extends ConsumerWidget {
             if (isDoctor) ...[
               const SizedBox(height: 12),
               SegmentedButton<ScheduleFilter>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: ScheduleFilter.allShifts,
-                    label: Text('All Shifts'),
+                    label: Text(l10n.allShifts),
                   ),
                   ButtonSegment(
                     value: ScheduleFilter.myShifts,
-                    label: Text('My Shifts'),
+                    label: Text(l10n.myShifts),
                   ),
                 ],
                 selected: {state.filter},
@@ -72,20 +74,23 @@ class PublishedScheduleView extends ConsumerWidget {
             const SizedBox(height: 12),
             if (!state.isMonthPublished)
               _ScheduleEmptyCard(
-                title: 'No Published Schedule',
-                subtitle:
-                    'No schedule has been published for ${state.selectedMonth.isNotEmpty ? state.selectedMonth : 'this month'} yet.',
+                title: l10n.noPublishedSchedule,
+                subtitle: l10n.noPublishedScheduleForMonth(
+                  state.selectedMonth.isNotEmpty
+                      ? state.selectedMonth
+                      : l10n.thisMonthFallback,
+                ),
               )
             else if (state.filteredAssignments.isEmpty)
               _ScheduleEmptyCard(
-                title: 'No Shifts Scheduled',
+                title: l10n.noShiftsScheduled,
                 subtitle: state.filter == ScheduleFilter.myShifts &&
                         state.assignments.isNotEmpty
-                    ? 'No personal shifts match this filter for ${state.selectedMonth}.'
-                    : 'No assignments found for ${state.selectedMonth}.',
+                    ? l10n.noPersonalShiftsForMonth(state.selectedMonth)
+                    : l10n.noAssignmentsForMonth(state.selectedMonth),
                 actionLabel: state.filter == ScheduleFilter.myShifts &&
                         state.assignments.isNotEmpty
-                    ? 'Show All Shifts'
+                    ? l10n.showAllShifts
                     : null,
                 onAction: () => notifier.setFilter(ScheduleFilter.allShifts),
               )
@@ -101,8 +106,8 @@ class PublishedScheduleView extends ConsumerWidget {
               const SizedBox(height: 12),
               _MonthlyShiftListCard(
                 title: state.filter == ScheduleFilter.myShifts
-                    ? 'My Monthly Shifts'
-                    : 'Monthly Shifts',
+                    ? l10n.myMonthlyShifts
+                    : l10n.monthlyShifts,
                 assignments: state.filteredAssignments,
                 currentDoctorId: state.currentDoctorId,
               ),
@@ -131,6 +136,7 @@ class _MonthHeaderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
     final idx = publishedMonths.indexOf(selectedMonth);
     final prevMonth =
         (idx != -1 && idx + 1 < publishedMonths.length)
@@ -138,7 +144,7 @@ class _MonthHeaderCard extends StatelessWidget {
         : null;
     final nextMonth = idx > 0 ? publishedMonths[idx - 1] : null;
     final displayMonth =
-        selectedMonth.isNotEmpty ? selectedMonth : 'Current Month';
+        selectedMonth.isNotEmpty ? selectedMonth : l10n.currentMonth;
 
     return Card(
       child: Padding(
@@ -153,7 +159,7 @@ class _MonthHeaderCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  tooltip: 'Previous month',
+                  tooltip: l10n.previousMonthTooltip,
                   icon: const Icon(Icons.chevron_left),
                   onPressed: prevMonth == null
                       ? null
@@ -162,7 +168,7 @@ class _MonthHeaderCard extends StatelessWidget {
                 if (publishedMonths.length > 1)
                   Flexible(
                     child: PopupMenuButton<String>(
-                      tooltip: 'Select published month',
+                      tooltip: l10n.selectPublishedMonthTooltip,
                       initialValue: selectedMonth,
                       onSelected: onMonthSelected,
                       itemBuilder: (_) => [
@@ -220,7 +226,7 @@ class _MonthHeaderCard extends StatelessWidget {
                     ),
                   ),
                 IconButton(
-                  tooltip: 'Next month',
+                  tooltip: l10n.nextMonthTooltip,
                   icon: const Icon(Icons.chevron_right),
                   onPressed: nextMonth == null
                       ? null
@@ -271,7 +277,9 @@ class _StatusPill extends StatelessWidget {
           Icon(Icons.circle, size: 8, color: dotColor),
           const SizedBox(width: 6),
           Text(
-            isPublished ? 'Published' : 'Awaiting Publication',
+            isPublished
+                ? context.l10n.published
+                : context.l10n.awaitingPublication,
             style: TextStyle(
               color: textColor,
               fontSize: 12,
@@ -305,6 +313,7 @@ class _CalendarCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
     final now = DateTime.now();
     final parts = selectedMonth.split('-');
     final year = int.tryParse(parts[0]) ?? now.year;
@@ -350,7 +359,7 @@ class _CalendarCard extends StatelessWidget {
                 return Semantics(
                   button: true,
                   selected: isSelected,
-                  label: '$dateString, $count shifts',
+                  label: l10n.calendarDaySemanticsLabel(dateString, count),
                   child: InkWell(
                     key: ValueKey('pub_cal_day_$day'),
                     borderRadius: BorderRadius.circular(8),
@@ -414,7 +423,7 @@ class _CalendarCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Shifts on $selectedDateString',
+                    l10n.shiftsOnDate(selectedDateString),
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onSurface,
@@ -423,7 +432,7 @@ class _CalendarCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   if (dayAssignments.isEmpty)
                     Text(
-                      'No shifts assigned for this date.',
+                      l10n.noShiftsAssignedForDate,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -452,7 +461,7 @@ class _WeekdayHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final weekdays = localizedWeekdayLabels(context.l10n);
     final style = Theme.of(context).textTheme.labelMedium?.copyWith(
       fontWeight: FontWeight.bold,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -588,7 +597,7 @@ class _ScheduleRowTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  assignment.doctorName ?? 'Assigned Doctor',
+                  assignment.doctorName ?? context.l10n.assignedDoctorFallback,
                   style: theme.textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: colorScheme.onSurface,
@@ -609,7 +618,8 @@ class _ScheduleRowTile extends StatelessWidget {
           Wrap(
             spacing: 6,
             children: [
-              if (assignment.isWeekend) const _TagPill(label: 'Weekend'),
+              if (assignment.isWeekend)
+                _TagPill(label: context.l10n.weekendBadge),
               if (assignment.shiftName != null)
                 _TagPill(label: assignment.shiftName!),
             ],

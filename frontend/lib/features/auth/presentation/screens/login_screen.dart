@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/core/network/api_exception.dart';
 import 'package:frontend/features/auth/domain/state/auth_state.dart';
 import 'package:frontend/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:frontend/l10n/l10n.dart';
+import 'package:frontend/shared/widgets/language_selector.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key, this.onNavigateToSignup});
@@ -34,6 +36,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final colorScheme = theme.colorScheme;
     final authState = ref.watch(authControllerProvider);
     final isLoading = authState.isLoading;
+    final l10n = context.l10n;
 
     ref.listen<AsyncValue<AuthState>>(authControllerProvider, (previous, next) {
       if (next.hasError && !next.isLoading) {
@@ -62,14 +65,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary,
-                      shape: BoxShape.circle,
+                  SizedBox(
+                    width: double.infinity,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.add,
+                            color: Colors.white,
+                            size: 36,
+                          ),
+                        ),
+                        const Positioned(
+                          top: 0,
+                          right: 0,
+                          child: LanguageSelector(),
+                        ),
+                      ],
                     ),
-                    child: const Icon(Icons.add, color: Colors.white, size: 36),
                   ),
                   const SizedBox(height: 16),
 
@@ -83,7 +103,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
 
                   Text(
-                    'Clinical Scheduling & Management',
+                    l10n.clinicalSchedulingSubtitle,
                     style: TextStyle(
                       fontSize: 14,
                       color: colorScheme.onSurfaceVariant,
@@ -106,7 +126,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              "Staff Login",
+                              l10n.staffLogin,
                               style: TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.bold,
@@ -116,7 +136,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             const SizedBox(height: 20),
 
                             Text(
-                              'Email',
+                              l10n.emailLabel,
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -136,12 +156,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ),
                               validator: (value) {
                                 if (value == null || value.trim().isEmpty) {
-                                  return 'Email is required';
+                                  return l10n.emailRequired;
                                 }
                                 if (!RegExp(
                                   r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
                                 ).hasMatch(value.trim())) {
-                                  return 'Please enter a valid email address';
+                                  return l10n.emailInvalid;
                                 }
                                 return null;
                               },
@@ -149,7 +169,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             const SizedBox(height: 20),
 
                             Text(
-                              'Password',
+                              l10n.passwordLabel,
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -183,7 +203,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ),
                               validator: (value) {
                                 if (value == null || value.trim().isEmpty) {
-                                  return 'Password is required';
+                                  return l10n.passwordRequired;
                                 }
                                 return null;
                               },
@@ -195,21 +215,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   showDialog(
                                     context: context,
                                     builder: (context) => AlertDialog(
-                                      title: const Text('Password Reset'),
-                                      content: const Text(
-                                        'Password reset is coming soon.',
+                                      title: Text(l10n.passwordResetTitle),
+                                      content: Text(
+                                        l10n.passwordResetComingSoon,
                                       ),
                                       actions: [
                                         TextButton(
                                           onPressed: () =>
                                               Navigator.of(context).pop(),
-                                          child: const Text('OK'),
+                                          child: Text(l10n.ok),
                                         ),
                                       ],
                                     ),
                                   );
                                 },
-                                child: Text('Forgot Password?'),
+                                child: Text(l10n.forgotPassword),
                               ),
                             ),
                             const SizedBox(height: 16),
@@ -254,9 +274,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           color: Colors.white,
                                         ),
                                       )
-                                    : const Text(
-                                        'Login to Dashboard',
-                                        style: TextStyle(
+                                    : Text(
+                                        l10n.loginToDashboard,
+                                        style: const TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -273,7 +293,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   Column(
                     children: [
                       Text(
-                        'New staff member?',
+                        l10n.newStaffMember,
                         style: TextStyle(
                           fontSize: 14,
                           color: colorScheme.onSurfaceVariant,
@@ -290,7 +310,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                         child: Text(
-                          'Complete Onboarding Registration',
+                          l10n.completeOnboarding,
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 enum GenerationMode { currentRoster, excelUpload }
 
@@ -7,17 +8,16 @@ class GenerationModeDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AlertDialog(
-      title: const Text('Select Generation Mode'),
+      title: Text(l10n.selectGenerationMode),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
             leading: const Icon(Icons.people_alt_outlined),
-            title: const Text('Current Department Roster'),
-            subtitle: const Text(
-              'Generate using in-app doctors and approved unavailabilities.',
-            ),
+            title: Text(l10n.currentDepartmentRoster),
+            subtitle: Text(l10n.currentRosterDescription),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
             ),
@@ -29,10 +29,8 @@ class GenerationModeDialog extends StatelessWidget {
 
           ListTile(
             leading: const Icon(Icons.upload_file_outlined),
-            title: const Text('Import from Excel (.xlsx)'),
-            subtitle: const Text(
-              'Upload a workbook containing doctor rosters and unavailabilities.',
-            ),
+            title: Text(l10n.importFromExcel),
+            subtitle: Text(l10n.importFromExcelDescription),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
             ),
@@ -47,7 +45,7 @@ class GenerationModeDialog extends StatelessWidget {
           onPressed: () {
             Navigator.of(context).pop(); 
           },
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
       ],
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/admin/presentation/widgets/admin_hero_card.dart';
+import 'package:frontend/l10n/l10n.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 void main() {
@@ -110,6 +111,35 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Draft'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('el'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: AdminHeroCard(
+              targetMonth: '2026-11',
+              isPublished: false,
+              onGeneratePressed: () {},
+              onManageRosterPressed: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Πρόχειρο'), findsOneWidget);
+      expect(find.text('Δημιουργία Προγράμματος'), findsOneWidget);
+      expect(find.text('Διαχείριση Δυναμικού'), findsOneWidget);
+      expect(
+        find.textContaining('εκτελείται στο παρασκήνιο'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('renders popup menu and invokes onMonthSelected when an item is selected', (tester) async {

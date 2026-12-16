@@ -4,6 +4,7 @@ import 'package:frontend/features/auth/domain/models/user_role.dart';
 import 'package:frontend/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:frontend/features/dashboard/domain/models/published_assignment.dart';
 import 'package:frontend/features/dashboard/presentation/controllers/dashboard_controller.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 class DashboardView extends ConsumerWidget {
   const DashboardView({super.key, this.onViewFullSchedule, this.now});
@@ -72,7 +73,7 @@ class _DepartmentRequiredNotice extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Select or manage a department to view schedule metrics.',
+                    context.l10n.departmentRequiredDashboardNotice,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurface,
                     ),
@@ -118,7 +119,7 @@ class _DashboardErrorCard extends StatelessWidget {
                 FilledButton.tonalIcon(
                   onPressed: onRetry,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Retry'),
+                  label: Text(context.l10n.retry),
                 ),
               ],
             ),
@@ -142,7 +143,9 @@ class _MonthStatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final displayMonth = targetMonth.isNotEmpty ? targetMonth : 'Current Month';
+    final displayMonth = targetMonth.isNotEmpty
+        ? targetMonth
+        : context.l10n.currentMonth;
 
     return Card(
       child: Padding(
@@ -203,7 +206,9 @@ class _StatusBadge extends StatelessWidget {
           Icon(Icons.circle, size: 8, color: dotColor),
           const SizedBox(width: 6),
           Text(
-            isPublished ? 'Published' : 'Awaiting Publication',
+            isPublished
+                ? context.l10n.published
+                : context.l10n.awaitingPublication,
             style: TextStyle(
               color: textColor,
               fontSize: 12,
@@ -229,6 +234,7 @@ class _DoctorDashboardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final previewShifts = state.upcomingShifts.take(3).toList();
 
     return Column(
@@ -244,12 +250,12 @@ class _DoctorDashboardView extends StatelessWidget {
         _ResponsiveMetricRow(
           cards: [
             _StatCard(
-              label: 'Total Duties',
+              label: l10n.totalDuties,
               value: '${state.totalDutiesCount}',
               icon: Icons.event_available_outlined,
             ),
             _StatCard(
-              label: 'Weekend Duties',
+              label: l10n.weekendDuties,
               value: '${state.weekendDutiesCount}',
               icon: Icons.weekend_outlined,
             ),
@@ -279,6 +285,7 @@ class _NextShiftCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
     final shift = nextShift;
 
     return Card(
@@ -297,7 +304,7 @@ class _NextShiftCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Next Shift',
+                    l10n.nextShift,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                       color: colorScheme.onSurface,
@@ -305,7 +312,7 @@ class _NextShiftCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'No upcoming shifts scheduled',
+                    l10n.noUpcomingShiftsScheduled,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -319,7 +326,7 @@ class _NextShiftCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Next Shift',
+                        l10n.nextShift,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                           color: colorScheme.onSurface,
@@ -330,7 +337,7 @@ class _NextShiftCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    shift.positionName ?? 'Assigned Duty',
+                    shift.positionName ?? l10n.assignedDuty,
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onSurface,
@@ -376,10 +383,11 @@ class _CountdownPill extends StatelessWidget {
     final shiftDay = DateTime(parsed.year, parsed.month, parsed.day);
     final diffDays = shiftDay.difference(today).inDays;
 
+    final l10n = context.l10n;
     final label = switch (diffDays) {
-      0 => 'Today',
-      1 => 'Tomorrow',
-      _ => diffDays > 1 ? 'In $diffDays days' : dateString,
+      0 => l10n.countdownToday,
+      1 => l10n.countdownTomorrow,
+      _ => diffDays > 1 ? l10n.countdownInDays(diffDays) : dateString,
     };
 
     final colorScheme = Theme.of(context).colorScheme;
@@ -418,6 +426,7 @@ class _TeamAndPositionsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
 
     return Card(
       child: Padding(
@@ -435,7 +444,7 @@ class _TeamAndPositionsCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Team & Positions',
+                    l10n.teamAndPositions,
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -445,7 +454,7 @@ class _TeamAndPositionsCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Team: ${teamName ?? 'Unassigned'}',
+              l10n.teamWithPrefix(teamName ?? l10n.unassignedTeam),
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: colorScheme.onSurface,
@@ -454,7 +463,7 @@ class _TeamAndPositionsCard extends StatelessWidget {
             const SizedBox(height: 8),
             if (positionNames.isEmpty)
               Text(
-                'No eligible positions assigned',
+                l10n.noEligiblePositionsAssigned,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -487,6 +496,7 @@ class _UpcomingShiftsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
 
     return Card(
       child: Padding(
@@ -495,7 +505,7 @@ class _UpcomingShiftsCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Upcoming Shifts',
+              l10n.upcomingShifts,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: colorScheme.onSurface,
@@ -504,7 +514,7 @@ class _UpcomingShiftsCard extends StatelessWidget {
             const SizedBox(height: 12),
             if (shifts.isEmpty)
               Text(
-                'Your upcoming shifts for this month will appear here once published.',
+                l10n.upcomingShiftsEmptyHint,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -512,7 +522,7 @@ class _UpcomingShiftsCard extends StatelessWidget {
             else
               for (final shift in shifts) ...[
                 _AssignmentTile(
-                  primaryText: shift.positionName ?? 'Assigned Duty',
+                  primaryText: shift.positionName ?? l10n.assignedDuty,
                   dateText: shift.date,
                   shiftName: shift.shiftName,
                   isWeekend: shift.isWeekend,
@@ -524,7 +534,7 @@ class _UpcomingShiftsCard extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: onViewFullSchedule,
                 icon: const Icon(Icons.calendar_month_outlined),
-                label: const Text('View Full Schedule'),
+                label: Text(l10n.viewFullSchedule),
               ),
             ],
           ],
@@ -543,6 +553,7 @@ class _DepartmentOverviewView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -555,12 +566,12 @@ class _DepartmentOverviewView extends StatelessWidget {
         _ResponsiveMetricRow(
           cards: [
             _StatCard(
-              label: 'Total Monthly Duties',
+              label: l10n.totalMonthlyDuties,
               value: '${state.totalDutiesCount}',
               icon: Icons.calendar_today_outlined,
             ),
             _StatCard(
-              label: 'Roster Headcount',
+              label: l10n.rosterHeadcount,
               value: '${state.rosterHeadcount}',
               icon: Icons.badge_outlined,
             ),
@@ -574,7 +585,7 @@ class _DepartmentOverviewView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Today on Duty',
+                  l10n.todayOnDuty,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: colorScheme.onSurface,
@@ -583,7 +594,7 @@ class _DepartmentOverviewView extends StatelessWidget {
                 const SizedBox(height: 12),
                 if (state.todayAssignments.isEmpty)
                   Text(
-                    'No shifts scheduled for today.',
+                    l10n.noShiftsScheduledToday,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -591,7 +602,8 @@ class _DepartmentOverviewView extends StatelessWidget {
                 else
                   for (final assignment in state.todayAssignments) ...[
                     _AssignmentTile(
-                      primaryText: assignment.doctorName ?? 'Assigned Doctor',
+                      primaryText:
+                          assignment.doctorName ?? l10n.assignedDoctorFallback,
                       subtitleText: assignment.positionName,
                       shiftName: assignment.shiftName,
                       isWeekend: assignment.isWeekend,
@@ -761,7 +773,7 @@ class _AssignmentTile extends StatelessWidget {
           Wrap(
             spacing: 6,
             children: [
-              if (isWeekend) const _MetaPill(label: 'Weekend'),
+              if (isWeekend) _MetaPill(label: context.l10n.weekendBadge),
               if (shiftName != null) _MetaPill(label: shiftName!),
             ],
           ),

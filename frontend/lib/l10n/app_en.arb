@@ -1,0 +1,502 @@
+{
+  "@@locale": "en",
+  "appTitle": "EV-Imeria",
+  "language": "Language",
+  "englishShort": "EN",
+  "greekShort": "ΕΛ",
+  "weekdayMon": "Mon",
+  "weekdayTue": "Tue",
+  "weekdayWed": "Wed",
+  "weekdayThu": "Thu",
+  "weekdayFri": "Fri",
+  "weekdaySat": "Sat",
+  "weekdaySun": "Sun",
+
+  "roleSuperAdmin": "Super Admin",
+  "roleDepartmentAdmin": "Department Admin" ,
+  "roleDoctor": "Doctor",
+  "roleViewer": "Viewer",
+
+
+  "guest": "Guest", 
+  "notSignedIn": "Not signed in", 
+  "roleLabel": "Role", 
+  "darkMode": "Dark Mode", 
+  "logOut": "Log Out", 
+
+
+  "navDashboard": "Dashboard", 
+  "navSchedule": "Schedule", 
+  "navRequests": "Requests",
+  "navAdmin": "Admin", 
+  "brandTitle": "EV-Imeria", 
+  "adminBrandTitle": "EV-Imeria Admin",
+
+  "clinicalSchedulingSubtitle": "Clinical Scheduling & Management",
+  "emailLabel": "Email", 
+  "emailRequired": "Email is required", 
+  "emailInvalid": "Please enter a valid email address", 
+  "passwordLabel": "Password",
+  "passwordRequired": "Password is required", 
+
+  "staffLogin": "Staff Login",
+  "forgotPassword": "Forgot Password?",
+  "passwordResetTitle": "Password Reset", 
+  "passwordResetComingSoon": "Password reset is coming soon.", 
+  "ok": "OK", 
+  "loginToDashboard": "Login to Dashboard", 
+  "newStaffMember": "New staff member?", 
+  "completeOnboarding": "Complete Onboarding Registration", 
+
+  "completeRegistration": "Complete Registration",
+  "invitationTokenLabel": "Invitation token", 
+  "invitationTokenRequired": "Invitation token is required", 
+  "firstNameLabel": "First Name", 
+  "firstNameRequired": "First name is required", 
+  "lastNameLabel": "Last Name", 
+  "lastNameRequired": "Last name is required", 
+  "passwordMinLength": "Password must be at least 8 characters", 
+  "activateAccount": "Activate Account", 
+  "accountActivatedSuccess": "Account activated successfully! Please sign in.", 
+  "alreadyHaveAccount": "Already have an active account?", 
+  "signInToDashboard": "Sign in to Dashboard", 
+
+  "fallbackDashboardTitle": "Dashboard", 
+  "authenticatedAs": "Authenticated: {name}", 
+  "@authenticatedAs": { "placeholders": { "name": { "type": "String" } } },
+
+  "draft": "Draft",
+  "published": "Published",
+  "selectTargetMonth": "Select target month",
+  "heroDescription": "Algorithm is primed with all staff requests, leave approvals, and coverage requirements. Generation runs in the background and updates automatically.",
+  "generateSchedule": "Generate Schedule",
+  "manageRoster": "Manage Roster",
+
+  "scheduleDueDate": "Schedule Due Date",
+  "daysLeftCount": "{count, plural, =1{1 Day Left} other{{count} Days Left}}",
+  "@daysLeftCount": {"placeholders": { "count": { "type": "int" } }},
+  "pendingApprovals": "Pending Approvals", 
+  "actionRequiredBeforeSolve": "Action required before solve", 
+  "staffPoolAndCapacity": "Staff Pool & Capacity", 
+  "doctorsCountLabel": "{count, plural, =1{1 Doctor} other{{count} Doctors}}", 
+  "@doctorsCountLabel": {"placeholders": { "count": { "type": "int" } }},
+  "shiftsToAssignCount": "{count, plural, =1{1 Shift to Assign} other{{count} Shifts to Assign}}",
+  "@shiftsToAssignCount": {"placeholders": { "count": { "type": "int" } }},
+  "coverageBottlenecks": "Coverage Bottlenecks", 
+  "tightDaysCount": "{count, plural, =1{1 Tight Day} other{{count} Tight Days}}",
+  "@tightDaysCount": {"placeholders": { "count": { "type": "int" } }},
+
+  "previewRosterDiffFailed": "Failed to preview roster diff: {error}",
+  "@previewRosterDiffFailed": {"placeholders": {"error": { "type": "String" }}},
+  "saveScheduleDialogTitle": "Save Schedule",
+  "scheduleExportedSuccess": "Schedule exported successfully", 
+  "publishScheduleTitle": "Publish Schedule", 
+  "publishScheduleConfirmMessage": "Are you sure you want to publish the schedule for {month}? Once published, assignments will be visible to all staff.", 
+  "@publishScheduleConfirmMessage": { "placeholders": { "month": { "type": "String" }}},
+  "cancel": "Cancel", 
+  "publish": "Publish", 
+  "schedulePublishedForMonth": "Schedule for {month} published successfully.", 
+  "@schedulePublishedForMonth": {"placeholders": {"month": { "type": "String" }}},
+  "currentRosterSourceLabel": "current roster", 
+  "scheduleGeneratedFrom": "Schedule generated from {source}",
+  "@scheduleGeneratedFrom": {"placeholders": {"source": {"type": "String" }}},
+  "dismissError": "Dismiss error",
+
+  "draftPreviewCanvas": "Draft Preview Canvas",
+  "calendarViewTooltip": "Calendar View",
+  "tableViewTooltip": "Table View",
+  "draftScheduleGenerated": "Draft Schedule Generated",
+  "awaitingGeneration": "Awaiting Generation",
+  "awaitingGenerationSubtitle": "Click \"Generate Schedule\" above or import an Excel spreadsheet to produce optimized monthly assignments.",
+  "generatingScheduleInBackground": "Generating schedule in the background... ({elapsedSeconds}s elapsed)",
+  "@generatingScheduleInBackground": {
+    "placeholders": {
+      "elapsedSeconds": { "type": "int" }
+    }
+  },
+  "oneTimeExportOnlyTooltip": "One-time Excel schedules are for export only",
+  "scheduleAlreadyPublishedTooltip": "Schedule is already published",
+  "exportToExcel": "Export to Excel",
+  "optimalSolverTooltip": "Mathematically optimal schedule within solver tolerance.",
+  "feasibleSolverTooltip": "Valid schedule returned early after reaching the solver plateau or time limit.",
+  "dutiesCount": "{count, plural, =1{1 Duty} other{{count} Duties}}",
+  "@dutiesCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "noShiftAssignmentsFound": "No shift assignments found",
+  "columnDate": "Date",
+  "columnDay": "Day",
+  "columnDoctor": "Doctor",
+  "columnPosition": "Position",
+  "columnShift": "Shift",
+  "assignmentsForDate": "Assignments for {date}",
+  "@assignmentsForDate": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "noShiftsForDate": "No shifts assigned for this date",
+  "assignmentSubtitle": "{position} • {shift} Shift",
+  "@assignmentSubtitle": {
+    "placeholders": {
+      "position": { "type": "String" },
+      "shift": { "type": "String" }
+    }
+  },
+
+  "selectGenerationMode": "Select Generation Mode",
+  "currentDepartmentRoster": "Current Department Roster",
+  "currentRosterDescription": "Generate using in-app doctors and approved unavailabilities.",
+  "importFromExcel": "Import from Excel (.xlsx)",
+  "importFromExcelDescription": "Upload a workbook containing doctor rosters and unavailabilities.",
+  "importScheduleWorkbook": "Import Schedule Workbook",
+  "excelUploadSubtitle": "Select an Excel (.xlsx) file containing doctor rosters and unavailabilities.",
+  "clickToSelectXlsx": "Click to select .xlsx file",
+  "syncRosterCheckboxTitle": "Sync department roster with this spreadsheet",
+  "syncRosterCheckboxSubtitle": "Update your department permanent roster from this file. When unchecked, creates a one-time export schedule.",
+  "reconcileRosterChanges": "Reconcile Roster Changes",
+  "reconcileRosterIntro": "We detected roster differences between the spreadsheet and your department database. Choose how to handle each doctor below before generating the schedule:",
+  "confirmAndGenerate": "Confirm & Generate",
+  "missingFromSpreadsheetCount": "Missing from Spreadsheet ({count})",
+  "@missingFromSpreadsheetCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "missingDoctorsHelp": "These doctors exist in your department database but were not found in the spreadsheet. Choose whether to keep them in the roster or remove them.",
+  "teamWithName": "Team {teamName}",
+  "@teamWithName": {
+    "placeholders": {
+      "teamName": { "type": "String" }
+    }
+  },
+  "teamless": "Teamless",
+  "keep": "Keep",
+  "remove": "Remove",
+  "newInSpreadsheetCount": "New in Spreadsheet ({count})",
+  "@newInSpreadsheetCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "newDoctorsHelp": "These doctors were found in the spreadsheet but are not yet in your department. Choose whether to add them to your roster or skip them.",
+  "add": "Add",
+  "skip": "Skip",
+
+  "departmentRoster": "Department Roster",
+  "refreshRosterTooltip": "Refresh roster",
+  "positionsCountLabel": "{count, plural, =1{1 Position} other{{count} Positions}}",
+  "@positionsCountLabel": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "shiftsCountLabel": "{count, plural, =1{1 Shift} other{{count} Shifts}}",
+  "@shiftsCountLabel": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "teamsCountLabel": "{count, plural, =1{1 Team} other{{count} Teams}}",
+  "@teamsCountLabel": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "doctorsSectionTitle": "Doctors",
+  "addDoctor": "Add Doctor",
+  "bulkInvite": "Bulk Invite",
+  "noDoctorsAddedEmpty": "No doctors added to this department yet.",
+  "positionsAndShiftsSectionTitle": "Positions & Shifts",
+  "addPosition": "Add Position",
+  "noPositionsAddedEmpty": "Add a position to define shifts and duty days.",
+  "teamsSectionTitle": "Teams",
+  "addTeam": "Add Team",
+  "noTeamsAddedEmpty": "No teams yet. Doctors without a team are scheduled individually.",
+  "activeAccount": "Active Account",
+  "invitePending": "Invite Pending",
+  "revoke": "Revoke",
+  "noAccount": "No Account",
+  "invite": "Invite",
+  "linkUser": "Link User",
+  "bulkInviteUsedLabel": "Bulk Invite: {used}/{max} used",
+  "@bulkInviteUsedLabel": {
+    "placeholders": {
+      "used": { "type": "int" },
+      "max": { "type": "int" }
+    }
+  },
+  "revokeBulkInvitationTooltip": "Revoke bulk invitation",
+  "noTeam": "No Team",
+  "noPositionsAssigned": "No positions assigned",
+  "datesButton": "Dates",
+  "noShiftsConfigured": "No shifts configured",
+  "shiftDoctorsLabel": "{count} doc(s)",
+  "@shiftDoctorsLabel": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "dayOffSuffix": " · Day off",
+  "addShift": "Add Shift",
+  "teamDoctorsCount": "{count, plural, =1{1 doctor} other{{count} doctors}}",
+  "@teamDoctorsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "editNameTooltip": "Edit {name}",
+  "@editNameTooltip": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "deleteNameTooltip": "Delete {name}",
+  "@deleteNameTooltip": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "renameNameTooltip": "Rename {name}",
+  "@renameNameTooltip": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "teamDoctorsModalTitle": "{teamName} — Doctors",
+  "@teamDoctorsModalTitle": {
+    "placeholders": {
+      "teamName": { "type": "String" }
+    }
+  },
+  "teamCreated": "Team created.",
+  "teamUpdated": "Team updated.",
+  "teamDeleted": "Team deleted.",
+  "positionCreated": "Position created.",
+  "positionUpdated": "Position updated.",
+  "positionDeleted": "Position deleted.",
+  "shiftCreated": "Shift created.",
+  "shiftUpdated": "Shift updated.",
+  "shiftDeleted": "Shift deleted.",
+  "doctorAdded": "Doctor added.",
+  "doctorUpdated": "Doctor updated.",
+  "doctorRemoved": "Doctor removed.",
+  "invitationRevoked": "Invitation revoked.",
+  "accountLinked": "Account linked.",
+  "removeDoctorTitle": "Remove Doctor",
+  "removeDoctorConfirmMessage": "Remove \"{name}\" from the department roster? Any linked user account remains active.",
+  "@removeDoctorConfirmMessage": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "deletePositionTitle": "Delete Position",
+  "deletePositionConfirmMessage": "Delete \"{name}\"? This also removes its shifts, doctor eligibility links, and upcoming pre-assignments.",
+  "@deletePositionConfirmMessage": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "deleteShiftTitle": "Delete Shift",
+  "deleteShiftConfirmMessage": "Delete \"{name}\"? Upcoming pre-assignments for this shift will also be removed.",
+  "@deleteShiftConfirmMessage": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "deleteTeamTitle": "Delete Team",
+  "deleteTeamConfirmMessage": "Delete \"{name}\"? Assigned doctors will remain active without a team.",
+  "@deleteTeamConfirmMessage": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+
+  "save": "Save",
+  "delete": "Delete",
+  "close": "Close",
+  "done": "Done",
+  "fieldRequired": "Required",
+  "renameTeam": "Rename Team",
+  "teamNameLabel": "Team Name",
+  "teamNameHint": "e.g. Cardiology Alpha",
+  "teamDoctorsTitle": "Team Doctors",
+  "editTeamDoctors": "Edit Team Doctors",
+  "editPosition": "Edit Position",
+  "positionNameLabel": "Position Name",
+  "positionNameHint": "e.g. Emergency Room",
+  "activeDutyDays": "Active Duty Days",
+  "selectAtLeastOneDutyDay": "Select at least one duty day.",
+  "eligibleDoctorsTitle": "Eligible Doctors",
+  "editEligibleDoctors": "Edit Eligible Doctors",
+  "noDoctorsInRosterYet": "No doctors in roster yet.",
+  "editShift": "Edit Shift",
+  "shiftNameLabel": "Shift Name",
+  "shiftNameHint": "e.g. Night",
+  "doctorsPerShiftLabel": "Doctors Per Shift",
+  "enterWholeNumberMinOne": "Enter a whole number >= 1",
+  "grantsDayOff": "Grants Day Off",
+  "grantsDayOffSubtitle": "Doctor receives next day off",
+  "editDoctor": "Edit Doctor",
+  "doctorNameLabel": "Doctor Name",
+  "doctorNameHint": "e.g. Dr. Panos",
+  "teamFieldLabel": "Team",
+  "eligiblePositionsLabel": "Eligible Positions",
+  "createPositionsFirstHint": "Create positions first to assign eligibility.",
+  "scheduleDatesTitle": "Schedule Dates — {name}",
+  "@scheduleDatesTitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "unavailableDates": "Unavailable Dates",
+  "selectUnavailableDates": "Select Unavailable Dates",
+  "addDates": "Add Dates",
+  "noUnavailableDates": "No unavailable dates.",
+  "removeUnavailabilityTooltip": "Remove unavailability {date}",
+  "@removeUnavailabilityTooltip": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "preAssignments": "Pre-Assignments",
+  "selectPreAssignmentDates": "Select Pre-Assignment Dates",
+  "assignDates": "Assign Dates",
+  "noPreAssignments": "No pre-assignments.",
+  "removePreAssignmentTooltip": "Remove pre-assignment {date}",
+  "@removePreAssignmentTooltip": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "previousMonthTooltip": "Previous month",
+  "nextMonthTooltip": "Next month",
+  "addCountButton": "Add ({count})",
+  "@addCountButton": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "bulkStaffInvite": "Bulk Staff Invite",
+  "numberOfDoctorsLabel": "Number of Doctors (1–100)",
+  "enterNumberBetween1And100": "Enter a number between 1 and 100",
+  "generate": "Generate",
+  "invitationTokenCopied": "Invitation token copied.",
+  "singleUseInvitation": "Single-use invitation",
+  "singleUseInvitationFor": "Single-use invitation for {name}",
+  "@singleUseInvitationFor": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "bulkInvitationUses": "Bulk invitation · {count} uses",
+  "@bulkInvitationUses": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "staffInvitationCreated": "Staff Invitation Created",
+  "saveOrCopyTokenHint": "Save or copy this token now — it is shown only once.",
+  "copyToken": "Copy Token",
+  "linkUserTitle": "Link User — {name}",
+  "@linkUserTitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "noRegisteredDoctorAccounts": "No registered doctor accounts found.",
+  "currentlyOnDoctorCard": "Currently on: {name}",
+  "@currentlyOnDoctorCard": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+
+  "awaitingPublication": "Awaiting Publication",
+  "currentMonth": "Current Month",
+  "retry": "Retry",
+  "weekendBadge": "Weekend",
+  "assignedDoctorFallback": "Assigned Doctor",
+
+  "departmentRequiredDashboardNotice": "Select or manage a department to view schedule metrics.",
+  "totalDuties": "Total Duties",
+  "weekendDuties": "Weekend Duties",
+  "nextShift": "Next Shift",
+  "noUpcomingShiftsScheduled": "No upcoming shifts scheduled",
+  "assignedDuty": "Assigned Duty",
+  "countdownToday": "Today",
+  "countdownTomorrow": "Tomorrow",
+  "countdownInDays": "In {days} days",
+  "@countdownInDays": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "teamAndPositions": "Team & Positions",
+  "teamWithPrefix": "Team: {teamName}",
+  "@teamWithPrefix": {
+    "placeholders": {
+      "teamName": { "type": "String" }
+    }
+  },
+  "unassignedTeam": "Unassigned",
+  "noEligiblePositionsAssigned": "No eligible positions assigned",
+  "upcomingShifts": "Upcoming Shifts",
+  "upcomingShiftsEmptyHint": "Your upcoming shifts for this month will appear here once published.",
+  "viewFullSchedule": "View Full Schedule",
+  "totalMonthlyDuties": "Total Monthly Duties",
+  "rosterHeadcount": "Roster Headcount",
+  "todayOnDuty": "Today on Duty",
+  "noShiftsScheduledToday": "No shifts scheduled for today.",
+
+  "departmentRequiredScheduleNotice": "Select or manage a department to view published schedules.",
+  "allShifts": "All Shifts",
+  "myShifts": "My Shifts",
+  "noPublishedSchedule": "No Published Schedule",
+  "thisMonthFallback": "this month",
+  "noPublishedScheduleForMonth": "No schedule has been published for {month} yet.",
+  "@noPublishedScheduleForMonth": {
+    "placeholders": {
+      "month": { "type": "String" }
+    }
+  },
+  "noShiftsScheduled": "No Shifts Scheduled",
+  "noPersonalShiftsForMonth": "No personal shifts match this filter for {month}.",
+  "@noPersonalShiftsForMonth": {
+    "placeholders": {
+      "month": { "type": "String" }
+    }
+  },
+  "noAssignmentsForMonth": "No assignments found for {month}.",
+  "@noAssignmentsForMonth": {
+    "placeholders": {
+      "month": { "type": "String" }
+    }
+  },
+  "showAllShifts": "Show All Shifts",
+  "myMonthlyShifts": "My Monthly Shifts",
+  "monthlyShifts": "Monthly Shifts",
+  "selectPublishedMonthTooltip": "Select published month",
+  "calendarDaySemanticsLabel": "{date}, {count, plural, =1{1 shift} other{{count} shifts}}",
+  "@calendarDaySemanticsLabel": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "shiftsOnDate": "Shifts on {date}",
+  "@shiftsOnDate": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "noShiftsAssignedForDate": "No shifts assigned for this date.",
+
+  "shiftRequestsTitle": "Shift Requests",
+  "shiftRequestsComingSoon": "Unavailability & Shift-Swap Requests will be available in the next update.",
+  "markUnavailableDates": "Mark unavailable dates",
+  "proposeShiftSwaps": "Propose shift swaps",
+  "trackAdminApproval": "Track admin approval"
+}

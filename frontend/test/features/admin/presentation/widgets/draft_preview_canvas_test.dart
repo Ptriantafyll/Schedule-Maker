@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/admin/domain/models/schedule_draft.dart';
 import 'package:frontend/features/admin/presentation/widgets/draft_preview_canvas.dart';
+import 'package:frontend/l10n/l10n.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 void main() {
@@ -55,8 +56,16 @@ void main() {
     bool isLoading = false,
     bool isSolving = false,
     DateTime? solvingStartedAt,
+    Locale? locale,
   }) {
     return MaterialApp(
+      locale: locale,
+      localizationsDelegates: locale == null
+          ? null
+          : AppLocalizations.localizationsDelegates,
+      supportedLocales: locale == null
+          ? const [Locale('en')]
+          : AppLocalizations.supportedLocales,
       home: Scaffold(
         body: SingleChildScrollView(
           child: DraftPreviewCanvas(
@@ -84,6 +93,13 @@ void main() {
       expect(find.text('Draft Preview Canvas'), findsOneWidget);
       expect(find.byIcon(Icons.calendar_view_month), findsOneWidget);
       expect(find.byIcon(Icons.table_chart_outlined), findsOneWidget);
+
+      await tester.pumpWidget(createWidgetUnderTest(locale: const Locale('el')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Προεπισκόπηση Προσχεδίου'), findsOneWidget);
+      expect(find.byTooltip('Προβολή Ημερολογίου'), findsOneWidget);
+      expect(find.byTooltip('Προβολή Πίνακα'), findsOneWidget);
     });
 
     testWidgets('renders "Awaiting Generation" empty state when isGenerated is false', (tester) async {
@@ -96,6 +112,16 @@ void main() {
         findsOneWidget,
       );
       expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          isGenerated: false,
+          locale: const Locale('el'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Αναμονή Δημιουργίας'), findsOneWidget);
     });
 
     testWidgets('renders Export to Excel button when isGenerated is true and triggers callback on tap', (tester) async {
@@ -179,6 +205,27 @@ void main() {
       expect(find.text('Dr. Lisa Cuddy'), findsOneWidget);
       expect(find.text('Dean'), findsOneWidget);
       expect(find.text('Morning'), findsNWidgets(2));
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          isGenerated: true,
+          draft: sampleDraft,
+          locale: const Locale('el'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.table_chart_outlined));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('28 Βάρδιες'), findsOneWidget);
+      expect(find.text('Ημερομηνία'), findsOneWidget);
+      expect(find.text('Ημέρα'), findsOneWidget);
+      expect(find.text('Ιατρός'), findsOneWidget);
+      expect(find.text('Θέση'), findsOneWidget);
+      expect(find.text('Βάρδια'), findsOneWidget);
+      expect(find.text('Κυριακή'), findsNWidgets(2));
+      expect(find.text('Δευτέρα'), findsOneWidget);
     });
 
     testWidgets('renders calendar month grid with weekday headers and day cells', (tester) async {
@@ -205,6 +252,21 @@ void main() {
       // Day cells
       expect(find.byKey(const ValueKey('cal_day_1')), findsOneWidget);
       expect(find.byKey(const ValueKey('cal_day_30')), findsOneWidget);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          isGenerated: true,
+          draft: sampleDraft,
+          locale: const Locale('el'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final label in const ['Δευ', 'Τρί', 'Τετ', 'Πέμ', 'Παρ', 'Σάβ', 'Κυρ']) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.text('Βάρδιες για 2026-11-01'), findsOneWidget);
+      expect(find.text('ER • Βάρδια Night'), findsOneWidget);
     });
 
     testWidgets('renders green shift indicator dots matching number of assigned shifts per day', (tester) async {
@@ -335,6 +397,19 @@ void main() {
       await tester.tap(find.byIcon(Icons.calendar_view_month));
       await tester.pumpAndSettle();
 
+      expect(find.byKey(const ValueKey('cal_day_1')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          isGenerated: true,
+          draft: sampleDraft,
+          locale: const Locale('el'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Εξαγωγή σε Excel'), findsOneWidget);
       expect(find.byKey(const ValueKey('cal_day_1')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -484,6 +559,20 @@ void main() {
 
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
       expect(find.textContaining('Generating schedule in the background'), findsOneWidget);
+
+      await tester.pumpWidget(
+        createWidgetUnderTest(
+          isSolving: true,
+          solvingStartedAt: DateTime.now().subtract(const Duration(seconds: 5)),
+          locale: const Locale('el'),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.textContaining('Δημιουργία προγράμματος στο παρασκήνιο'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('styles FEASIBLE solverStatus distinctly from OPTIMAL with amber badge', (tester) async {

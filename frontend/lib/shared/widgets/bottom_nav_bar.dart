@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 class BottomNavBar extends StatelessWidget {
   const BottomNavBar({
@@ -20,20 +21,20 @@ class BottomNavBar extends StatelessWidget {
       destinations: [
         NavigationDestination(
           icon: const Icon(Icons.grid_view),
-          label: 'Dashboard',
+          label: context.l10n.navDashboard,
         ),
         NavigationDestination(
           icon: const Icon(Icons.calendar_month),
-          label: 'Schedule',
+          label: context.l10n.navSchedule,
         ),
         NavigationDestination(
           icon: const Icon(Icons.swap_horiz),
-          label: 'Requests',
+          label: context.l10n.navRequests,
         ),
         if (showAdminTab)
           NavigationDestination(
             icon: const Icon(Icons.admin_panel_settings),
-            label: 'Admin',
+            label: context.l10n.navAdmin,
           ),
       ],
     );

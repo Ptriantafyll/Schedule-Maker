@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
+import 'package:frontend/l10n/l10n.dart';
 
 class AdminHeroCard extends StatelessWidget {
   const AdminHeroCard({
     super.key,
     required this.targetMonth,
-    this.statusLabel = 'Draft',
+    this.statusLabel,
     this.isGenerating = false,
     required this.onGeneratePressed,
     this.onManageRosterPressed,
@@ -16,7 +17,7 @@ class AdminHeroCard extends StatelessWidget {
   });
 
   final String targetMonth;
-  final String statusLabel;
+  final String? statusLabel;
   final bool isGenerating;
   final VoidCallback? onGeneratePressed;
   final VoidCallback? onManageRosterPressed;
@@ -28,7 +29,8 @@ class AdminHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final badgeLabel = isPublished ? 'Published' : statusLabel;
+    final l10n = context.l10n;
+    final badgeLabel = isPublished ? l10n.published : statusLabel ?? l10n.draft;
     final badgeBgColor = isLoading
         ? theme.colorScheme.surfaceContainerHighest
         : (isPublished ? Colors.green.shade50 : Colors.amber.shade50);
@@ -54,7 +56,7 @@ class AdminHeroCard extends StatelessWidget {
 
     if (hasMonthSelector) {
       monthHeader = PopupMenuButton<String>(
-        tooltip: 'Select target month',
+        tooltip: l10n.selectTargetMonth,
         initialValue: targetMonth,
         onSelected: onMonthSelected,
         itemBuilder: (context) {
@@ -126,7 +128,7 @@ class AdminHeroCard extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                'Algorithm is primed with all staff requests, leave approvals, and coverage requirements. Generation runs in the background and updates automatically.',
+                l10n.heroDescription,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -149,13 +151,13 @@ class AdminHeroCard extends StatelessWidget {
                             ),
                           )
                         : const Icon(Icons.auto_awesome),
-                    label: const Text('Generate Schedule'),
+                    label: Text(l10n.generateSchedule),
                   ),
                   if (onManageRosterPressed != null)
                     OutlinedButton.icon(
                       onPressed: isLoading ? null : onManageRosterPressed,
                       icon: const Icon(Icons.groups_outlined),
-                      label: const Text('Manage Roster'),
+                      label: Text(l10n.manageRoster),
                     ),
                 ],
               ),
