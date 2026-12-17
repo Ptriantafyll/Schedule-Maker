@@ -785,6 +785,12 @@ class AppLocalizationsEl extends AppLocalizations {
   String get teamFieldLabel => 'Ομάδα';
 
   @override
+  String get trainee => 'Εκπαιδευόμενος';
+
+  @override
+  String get traineeSubtitle => 'Δεν εκτελεί εφημερίες χωρίς κάποιον έμπειρο';
+
+  @override
   String get eligiblePositionsLabel => 'Επιλέξιμες Θέσεις';
 
   @override

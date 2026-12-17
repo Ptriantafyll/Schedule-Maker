@@ -772,6 +772,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teamFieldLabel => 'Team';
 
   @override
+  String get trainee => 'Trainee';
+
+  @override
+  String get traineeSubtitle =>
+      'Must be paired with a non-trainee on every shift';
+
+  @override
   String get eligiblePositionsLabel => 'Eligible Positions';
 
   @override

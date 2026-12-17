@@ -70,16 +70,17 @@ class _RosterManagementScreenState
 
   void _showSuccess(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _confirmDelete({
     required String title,
     required String message,
     required String successText,
-    required Future<bool> Function(RosterManagementController notifier) onDelete,
+    required Future<bool> Function(RosterManagementController notifier)
+    onDelete,
   }) async {
     final confirmed = await showRosterConfirmDeleteDialog(
       context,
@@ -221,12 +222,14 @@ class _RosterManagementScreenState
             name: result.name,
             teamId: result.teamId,
             positionIds: result.positionIds,
+            isTrainee: result.isTrainee,
           )
         : await notifier.updateDoctor(
             existingDoctor: existing,
             name: result.name,
             teamId: result.teamId,
             positionIds: result.positionIds,
+            isTrainee: result.isTrainee,
           );
     if (ok && mounted) {
       final l10n = context.l10n;
@@ -406,127 +409,127 @@ class _RosterManagementScreenState
                         teams: viewState.teams,
                         positions: viewState.positions,
                       ),
-                          onDeletePressed: () => _confirmDelete(
-                            title: l10n.removeDoctorTitle,
-                            message: l10n.removeDoctorConfirmMessage(doctor.name),
-                            successText: l10n.doctorRemoved,
-                            onDelete: (n) => n.deleteDoctor(doctorId: doctor.id),
-                          ),
-                        );
-                      },
-                    ),
-                    if (activeBulkInvites.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            for (final inv in activeBulkInvites)
-                              InputChip(
-                                avatar: const Icon(
-                                  Icons.vpn_key_outlined,
-                                  size: 16,
-                                ),
-                                label: Text(
-                                  l10n.bulkInviteUsedLabel(
-                                    inv.usedCount,
-                                    inv.maxUses,
-                                  ),
-                                ),
-                                deleteButtonTooltipMessage:
-                                    l10n.revokeBulkInvitationTooltip,
-                                onDeleted: state.isSaving
-                                    ? null
-                                    : () => _handleRevokeInvitation(inv.id),
-                              ),
-                          ],
-                        ),
+                      onDeletePressed: () => _confirmDelete(
+                        title: l10n.removeDoctorTitle,
+                        message: l10n.removeDoctorConfirmMessage(doctor.name),
+                        successText: l10n.doctorRemoved,
+                        onDelete: (n) => n.deleteDoctor(doctorId: doctor.id),
                       ),
-                    ],
-                    const SizedBox(height: 24),
-                    _SectionHeader(
-                      title: l10n.positionsAndShiftsSectionTitle,
-                      count: viewState.positions.length,
-                      actionLabel: l10n.addPosition,
-                      onAction: () => _handleAddOrEditPosition(),
-                    ),
-                    const SizedBox(height: 10),
-                    _HorizontalStrip(
-                      height: 290,
-                      itemCount: viewState.positions.length,
-                      emptyMessage: l10n.noPositionsAddedEmpty,
-                      itemBuilder: (context, index) {
-                        final position = viewState.positions[index];
-                        final posShifts = viewState.shifts
-                            .where((s) => s.positionId == position.id)
-                            .toList();
-                        return _PositionCard(
-                          position: position,
-                          shifts: posShifts,
-                          onEditPosition: () =>
-                              _handleAddOrEditPosition(existing: position),
-                          onDeletePosition: () => _confirmDelete(
-                            title: l10n.deletePositionTitle,
-                            message: l10n.deletePositionConfirmMessage(
-                              position.name,
-                            ),
-                            successText: l10n.positionDeleted,
-                            onDelete: (n) =>
-                                n.deletePosition(positionId: position.id),
-                          ),
-                          onAddShift: () =>
-                              _handleAddOrEditShift(positionId: position.id),
-                          onEditShift: (shift) => _handleAddOrEditShift(
-                            positionId: position.id,
-                            existing: shift,
-                          ),
-                          onDeleteShift: (shift) => _confirmDelete(
-                            title: l10n.deleteShiftTitle,
-                            message: l10n.deleteShiftConfirmMessage(shift.name),
-                            successText: l10n.shiftDeleted,
-                            onDelete: (n) => n.deleteShift(shiftId: shift.id),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 24),
-                    _SectionHeader(
-                      title: l10n.teamsSectionTitle,
-                      count: viewState.teams.length,
-                      actionLabel: l10n.addTeam,
-                      onAction: () => _handleAddOrEditTeam(),
-                    ),
-                    const SizedBox(height: 10),
-                    _HorizontalStrip(
-                      height: 156,
-                      itemCount: viewState.teams.length,
-                      emptyMessage: l10n.noTeamsAddedEmpty,
-                      itemBuilder: (context, index) {
-                        final team = viewState.teams[index];
-                        final count = viewState.doctors
-                            .where((d) => d.teamId == team.id)
-                            .length;
-                        return _TeamCard(
-                          team: team,
-                          doctorCount: count,
-                          onDoctorsPressed: () => _handleTeamDoctors(team),
-                          onRenamePressed: () =>
-                              _handleAddOrEditTeam(existing: team),
-                          onDeletePressed: () => _confirmDelete(
-                            title: l10n.deleteTeamTitle,
-                            message: l10n.deleteTeamConfirmMessage(team.name),
-                            successText: l10n.teamDeleted,
-                            onDelete: (n) => n.deleteTeam(teamId: team.id),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 24),
-                  ],
+                    );
+                  },
                 ),
-              ),
+                if (activeBulkInvites.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final inv in activeBulkInvites)
+                          InputChip(
+                            avatar: const Icon(
+                              Icons.vpn_key_outlined,
+                              size: 16,
+                            ),
+                            label: Text(
+                              l10n.bulkInviteUsedLabel(
+                                inv.usedCount,
+                                inv.maxUses,
+                              ),
+                            ),
+                            deleteButtonTooltipMessage:
+                                l10n.revokeBulkInvitationTooltip,
+                            onDeleted: state.isSaving
+                                ? null
+                                : () => _handleRevokeInvitation(inv.id),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                _SectionHeader(
+                  title: l10n.positionsAndShiftsSectionTitle,
+                  count: viewState.positions.length,
+                  actionLabel: l10n.addPosition,
+                  onAction: () => _handleAddOrEditPosition(),
+                ),
+                const SizedBox(height: 10),
+                _HorizontalStrip(
+                  height: 290,
+                  itemCount: viewState.positions.length,
+                  emptyMessage: l10n.noPositionsAddedEmpty,
+                  itemBuilder: (context, index) {
+                    final position = viewState.positions[index];
+                    final posShifts = viewState.shifts
+                        .where((s) => s.positionId == position.id)
+                        .toList();
+                    return _PositionCard(
+                      position: position,
+                      shifts: posShifts,
+                      onEditPosition: () =>
+                          _handleAddOrEditPosition(existing: position),
+                      onDeletePosition: () => _confirmDelete(
+                        title: l10n.deletePositionTitle,
+                        message: l10n.deletePositionConfirmMessage(
+                          position.name,
+                        ),
+                        successText: l10n.positionDeleted,
+                        onDelete: (n) =>
+                            n.deletePosition(positionId: position.id),
+                      ),
+                      onAddShift: () =>
+                          _handleAddOrEditShift(positionId: position.id),
+                      onEditShift: (shift) => _handleAddOrEditShift(
+                        positionId: position.id,
+                        existing: shift,
+                      ),
+                      onDeleteShift: (shift) => _confirmDelete(
+                        title: l10n.deleteShiftTitle,
+                        message: l10n.deleteShiftConfirmMessage(shift.name),
+                        successText: l10n.shiftDeleted,
+                        onDelete: (n) => n.deleteShift(shiftId: shift.id),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 24),
+                _SectionHeader(
+                  title: l10n.teamsSectionTitle,
+                  count: viewState.teams.length,
+                  actionLabel: l10n.addTeam,
+                  onAction: () => _handleAddOrEditTeam(),
+                ),
+                const SizedBox(height: 10),
+                _HorizontalStrip(
+                  height: 156,
+                  itemCount: viewState.teams.length,
+                  emptyMessage: l10n.noTeamsAddedEmpty,
+                  itemBuilder: (context, index) {
+                    final team = viewState.teams[index];
+                    final count = viewState.doctors
+                        .where((d) => d.teamId == team.id)
+                        .length;
+                    return _TeamCard(
+                      team: team,
+                      doctorCount: count,
+                      onDoctorsPressed: () => _handleTeamDoctors(team),
+                      onRenamePressed: () =>
+                          _handleAddOrEditTeam(existing: team),
+                      onDeletePressed: () => _confirmDelete(
+                        title: l10n.deleteTeamTitle,
+                        message: l10n.deleteTeamConfirmMessage(team.name),
+                        successText: l10n.teamDeleted,
+                        onDelete: (n) => n.deleteTeam(teamId: team.id),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -891,25 +894,51 @@ class _DoctorCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: teamName != null
-                                ? scheme.secondaryContainer
-                                : scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            teamName ?? l10n.noTeam,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: teamName != null
-                                  ? scheme.onSecondaryContainer
-                                  : scheme.onSurfaceVariant,
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: teamName != null
+                                    ? scheme.secondaryContainer
+                                    : scheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                teamName ?? l10n.noTeam,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: teamName != null
+                                      ? scheme.onSecondaryContainer
+                                      : scheme.onSurfaceVariant,
+                                ),
+                              ),
                             ),
-                          ),
+
+                            if (doctor.isTrainee)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scheme.tertiaryContainer,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  l10n.trainee,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: scheme.onTertiaryContainer,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ],
                     ),

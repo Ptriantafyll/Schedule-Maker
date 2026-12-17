@@ -9,6 +9,7 @@ class RosterDoctorDto {
     required this.positionIds,
     this.linkedUserId,
     this.linkedUserEmail,
+    this.isTrainee = false,
   });
 
   final String id;
@@ -18,6 +19,7 @@ class RosterDoctorDto {
   final List<String> positionIds;
   final String? linkedUserId;
   final String? linkedUserEmail;
+  final bool isTrainee;
 
   factory RosterDoctorDto.fromJson(Map<String, dynamic> json) {
     final id = json['id'];
@@ -58,6 +60,11 @@ class RosterDoctorDto {
       throw const FormatException('Invalid "linked_user_email" in doctor JSON');
     }
 
+    final isTrainee = json['is_trainee'];
+    if (isTrainee != null && isTrainee is! bool) {
+      throw const FormatException('Invalid "is_trainee" in doctor JSON');
+    }
+
     return RosterDoctorDto(
       id: id,
       name: name,
@@ -68,6 +75,7 @@ class RosterDoctorDto {
           : List<String>.from(rawPositionIds),
       linkedUserId: linkedUserId as String?,
       linkedUserEmail: linkedUserEmail as String?,
+      isTrainee: (isTrainee as bool?) ?? false,
     );
   }
 
@@ -80,6 +88,7 @@ class RosterDoctorDto {
       positionIds: positionIds,
       linkedUserId: linkedUserId,
       linkedUserEmail: linkedUserEmail,
+      isTrainee: isTrainee,
     );
   }
 
@@ -92,6 +101,7 @@ class RosterDoctorDto {
       'position_ids': positionIds,
       'linked_user_id': ?linkedUserId,
       'linked_user_email': ?linkedUserEmail,
+      'is_trainee': isTrainee,
     };
   }
 }

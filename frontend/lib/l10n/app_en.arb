@@ -343,6 +343,8 @@
   "doctorNameLabel": "Doctor Name",
   "doctorNameHint": "e.g. Dr. Panos",
   "teamFieldLabel": "Team",
+  "trainee": "Trainee",
+  "traineeSubtitle": "Must be paired with a non-trainee on every shift",
   "eligiblePositionsLabel": "Eligible Positions",
   "createPositionsFirstHint": "Create positions first to assign eligibility.",
   "scheduleDatesTitle": "Schedule Dates — {name}",

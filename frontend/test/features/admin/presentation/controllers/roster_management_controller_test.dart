@@ -31,6 +31,7 @@ class FakeRosterRepository implements RosterRepository {
   String? capturedDoctorName;
   String? capturedDoctorTeamId;
   bool? capturedClearTeam;
+  bool? capturedDoctorIsTrainee;
   final List<String> assignedPositionIds = [];
   final List<String> removedPositionIds = [];
 
@@ -176,16 +177,19 @@ class FakeRosterRepository implements RosterRepository {
   Future<RosterDoctor> createDoctor({
     required String name,
     String? teamId,
+    bool isTrainee = false,
   }) async {
     if (exceptionToThrow != null) throw exceptionToThrow!;
     capturedDoctorName = name;
     capturedDoctorTeamId = teamId;
+    capturedDoctorIsTrainee = isTrainee;
     final d = RosterDoctor(
       id: 'doc-${++_counter}',
       name: name,
       departmentId: 'dept-1',
       teamId: teamId,
       positionIds: const [],
+      isTrainee: isTrainee,
     );
     doctorsToReturn = [...doctorsToReturn, d];
     return d;
@@ -197,11 +201,13 @@ class FakeRosterRepository implements RosterRepository {
     String? name,
     String? teamId,
     bool clearTeam = false,
+    bool? isTrainee,
   }) async {
     if (exceptionToThrow != null) throw exceptionToThrow!;
     capturedDoctorName = name;
     capturedDoctorTeamId = teamId;
     capturedClearTeam = clearTeam;
+    capturedDoctorIsTrainee = isTrainee;
     final existing = doctorsToReturn.where((d) => d.id == doctorId).firstOrNull;
     return RosterDoctor(
       id: doctorId,
@@ -209,6 +215,7 @@ class FakeRosterRepository implements RosterRepository {
       departmentId: existing?.departmentId ?? 'dept-1',
       teamId: clearTeam ? null : (teamId ?? existing?.teamId),
       positionIds: existing?.positionIds ?? const [],
+      isTrainee: isTrainee ?? existing?.isTrainee ?? false,
       linkedUserId: existing?.linkedUserId,
       linkedUserEmail: existing?.linkedUserEmail,
     );
@@ -618,15 +625,18 @@ void main() {
         name: 'Dr. Elena',
         teamId: 'team-1',
         positionIds: ['pos-1'],
+        isTrainee: true,
       ),
       isTrue,
     );
+    expect(fakeRepo.capturedDoctorIsTrainee, isTrue);
     expect(fakeRepo.assignedPositionIds, ['pos-1']);
     final createdDoc = container
         .read(rosterManagementControllerProvider)
         .doctors
         .firstWhere((d) => d.name == 'Dr. Elena');
     expect(createdDoc.positionIds, ['pos-1']);
+    expect(createdDoc.isTrainee, isTrue);
 
     fakeRepo.assignedPositionIds.clear();
     expect(
@@ -635,6 +645,7 @@ void main() {
         name: 'Dr. Panos II',
         teamId: null,
         positionIds: ['pos-2'],
+        isTrainee: false,
       ),
       isTrue,
     );
@@ -648,6 +659,29 @@ void main() {
         .firstWhere((d) => d.id == 'doc-1');
     expect(updatedDoc.teamId, isNull);
     expect(updatedDoc.positionIds, ['pos-2']);
+    expect(updatedDoc.isTrainee, isFalse);
+
+    // Toggling only isTrainee without changing name/team still triggers updateDoctor
+    fakeRepo.capturedDoctorIsTrainee = null;
+    expect(
+      await notifier.updateDoctor(
+        existingDoctor: updatedDoc,
+        name: updatedDoc.name,
+        teamId: updatedDoc.teamId,
+        positionIds: updatedDoc.positionIds,
+        isTrainee: true,
+      ),
+      isTrue,
+    );
+    expect(fakeRepo.capturedDoctorIsTrainee, isTrue);
+    expect(
+      container
+          .read(rosterManagementControllerProvider)
+          .doctors
+          .firstWhere((d) => d.id == 'doc-1')
+          .isTrainee,
+      isTrue,
+    );
 
     expect(await notifier.deleteDoctor(doctorId: 'doc-1'), isTrue);
     expect(

@@ -174,6 +174,14 @@ void main() {
       expect(assigned.departmentId, 'dept-uuid-1');
       expect(assigned.teamId, 'team-uuid-1');
       expect(assigned.positionIds, ['pos-uuid-1', 'pos-uuid-2']);
+      expect(assigned.isTrainee, isFalse);
+
+      final traineeJson = Map<String, dynamic>.from(doctorJson)
+        ..['is_trainee'] = true;
+      final trainee = RosterDoctorDto.fromJson(traineeJson).toDomain();
+      expect(trainee.isTrainee, isTrue);
+      expect(trainee, isNot(equals(assigned)));
+      expect(assigned.copyWith(isTrainee: true), equals(trainee));
 
       final teamlessJson = Map<String, dynamic>.from(doctorJson)
         ..['team_id'] = null
@@ -181,6 +189,7 @@ void main() {
       final teamless = RosterDoctorDto.fromJson(teamlessJson).toDomain();
       expect(teamless.teamId, isNull);
       expect(teamless.positionIds, isEmpty);
+      expect(teamless.isTrainee, isFalse);
     });
 
     test('toJson serializes snake_case fields including position_ids', () {
@@ -191,6 +200,7 @@ void main() {
         'department_id': 'dept-uuid-1',
         'team_id': 'team-uuid-1',
         'position_ids': ['pos-uuid-1', 'pos-uuid-2'],
+        'is_trainee': false,
       });
     });
 
@@ -217,6 +227,7 @@ void main() {
         'department_id': 'dept-uuid-1',
         'team_id': 'team-uuid-1',
         'position_ids': ['pos-uuid-1', 'pos-uuid-2'],
+        'is_trainee': false,
         'linked_user_id': 'usr-uuid-1',
         'linked_user_email': 'panos@hospital.org',
       });
@@ -227,8 +238,8 @@ void main() {
       expect(unlinked, isNot(equals(domain)));
     });
 
-    test('throws FormatException when linked user fields have invalid types', () {
-      for (final key in ['linked_user_id', 'linked_user_email']) {
+    test('throws FormatException when linked user or trainee fields have invalid types', () {
+      for (final key in ['linked_user_id', 'linked_user_email', 'is_trainee']) {
         final invalid = Map<String, dynamic>.from(doctorJson)..[key] = 123;
         expect(() => RosterDoctorDto.fromJson(invalid), throwsFormatException);
       }

@@ -378,7 +378,16 @@ void main() {
 
       expect(fakeApiClient.capturedMethod, 'POST');
       expect(fakeApiClient.capturedPath, '/api/v1/doctors/');
-      expect(fakeApiClient.capturedData, {'name': 'Dr. Panos'});
+      expect(fakeApiClient.capturedData, {
+        'name': 'Dr. Panos',
+        'is_trainee': false,
+      });
+
+      await dataSource.createDoctor(name: 'Dr. Trainee', isTrainee: true);
+      expect(fakeApiClient.capturedData, {
+        'name': 'Dr. Trainee',
+        'is_trainee': true,
+      });
     });
 
     test('updateDoctor PATCH omits team_id when unchanged and sends null when clearTeam=true', () async {
@@ -398,6 +407,9 @@ void main() {
 
       await dataSource.updateDoctor(doctorId: 'doc-1', teamId: 'team-2');
       expect(fakeApiClient.capturedData, {'team_id': 'team-2'});
+
+      await dataSource.updateDoctor(doctorId: 'doc-1', isTrainee: true);
+      expect(fakeApiClient.capturedData, {'is_trainee': true});
     });
 
     test('deleteDoctor DELETEs /api/v1/doctors/{id}', () async {

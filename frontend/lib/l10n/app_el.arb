@@ -228,6 +228,8 @@
   "doctorNameLabel": "Όνομα Ιατρού",
   "doctorNameHint": "π.χ. Δρ. Πάνος",
   "teamFieldLabel": "Ομάδα",
+  "trainee": "Εκπαιδευόμενος",
+  "traineeSubtitle": "Δεν εκτελεί εφημερίες χωρίς κάποιον έμπειρο",
   "eligiblePositionsLabel": "Επιλέξιμες Θέσεις",
   "createPositionsFirstHint": "Δημιουργήστε πρώτα θέσεις για να αναθέσετε επιλεξιμότητα.",
   "scheduleDatesTitle": "Ημερομηνίες Προγράμματος — {name}",

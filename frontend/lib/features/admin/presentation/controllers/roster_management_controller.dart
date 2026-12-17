@@ -272,9 +272,14 @@ class RosterManagementController extends Notifier<RosterManagementState> {
   Future<bool> createDoctor({
     required String name,
     String? teamId,
+    bool isTrainee = false,
     List<String> positionIds = const [],
   }) => _mutate((repo) async {
-    final created = await repo.createDoctor(name: name, teamId: teamId);
+    final created = await repo.createDoctor(
+      name: name,
+      teamId: teamId,
+      isTrainee: isTrainee,
+    );
     final assigned = <String>[];
     try {
       for (final posId in positionIds) {
@@ -299,20 +304,24 @@ class RosterManagementController extends Notifier<RosterManagementState> {
     required String name,
     required String? teamId,
     required List<String> positionIds,
+    bool? isTrainee,
   }) => _mutate((repo) async {
     final clearTeam = existingDoctor.teamId != null && teamId == null;
     final teamChanged = existingDoctor.teamId != teamId;
     final nameChanged = existingDoctor.name != name;
+    final isTraineeChanged =
+        isTrainee != null && existingDoctor.isTrainee != isTrainee;
 
     var latest = existingDoctor;
     final syncedPositions = <String>{...existingDoctor.positionIds};
     try {
-      if (nameChanged || teamChanged) {
+      if (nameChanged || teamChanged || isTraineeChanged) {
         latest = await repo.updateDoctor(
           doctorId: existingDoctor.id,
           name: nameChanged ? name : null,
           teamId: !clearTeam && teamChanged ? teamId : null,
           clearTeam: clearTeam,
+          isTrainee: isTraineeChanged ? isTrainee : null,
         );
       }
 

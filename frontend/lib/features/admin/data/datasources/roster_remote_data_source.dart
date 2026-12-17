@@ -145,10 +145,11 @@ class RosterRemoteDataSource {
   Future<RosterDoctor> createDoctor({
     required String name,
     String? teamId,
+    bool isTrainee = false,
   }) async {
     final response = await _apiClient.post<Map<String, dynamic>>(
       '/api/v1/doctors/',
-      data: {'name': name, 'team_id': ?teamId},
+      data: {'name': name, 'team_id': ?teamId, 'is_trainee': isTrainee},
     );
 
     return RosterDoctorDto.fromJson(response.data!).toDomain();
@@ -159,8 +160,9 @@ class RosterRemoteDataSource {
     String? name,
     String? teamId,
     bool clearTeam = false,
+    bool? isTrainee,
   }) async {
-    final data = <String, dynamic>{'name': ?name};
+    final data = <String, dynamic>{'name': ?name, 'is_trainee': ?isTrainee};
 
     if (clearTeam) {
       data['team_id'] = null;

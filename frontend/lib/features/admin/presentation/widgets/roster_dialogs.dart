@@ -149,10 +149,12 @@ class DoctorFormResult {
     required this.name,
     required this.teamId,
     required this.positionIds,
+    this.isTrainee = false,
   });
   final String name;
   final String? teamId;
   final List<String> positionIds;
+  final bool isTrainee;
 }
 
 Future<bool> showRosterConfirmDeleteDialog(
@@ -516,8 +518,7 @@ class _EligibleDoctorsDialogState extends State<_EligibleDoctorsDialog> {
                         controlAffinity: ListTileControlAffinity.leading,
                         onChanged: _pendingIds.contains(doc.id)
                             ? null
-                            : (checked) =>
-                                  _toggleDoctor(doc, checked ?? false),
+                            : (checked) => _toggleDoctor(doc, checked ?? false),
                       );
                     },
                   ),
@@ -622,6 +623,7 @@ Future<DoctorFormResult?> showRosterDoctorDialog(
   final selectedPositions = <String>{
     ...(initialDoctor?.positionIds ?? const <String>[]),
   };
+  var isTrainee = initialDoctor?.isTrainee ?? false;
 
   return showDialog<DoctorFormResult>(
     context: context,
@@ -639,6 +641,7 @@ Future<DoctorFormResult?> showRosterDoctorDialog(
                   name: nameController.text.trim(),
                   teamId: selectedTeamId,
                   positionIds: selectedPositions.toList(),
+                  isTrainee: isTrainee,
                 ),
               );
             }
@@ -678,6 +681,14 @@ Future<DoctorFormResult?> showRosterDoctorDialog(
                     ),
                 ],
                 onChanged: (value) => setState(() => selectedTeamId = value),
+              ),
+              const SizedBox(height: 16),
+              SwitchListTile(
+                value: isTrainee,
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.trainee),
+                subtitle: Text(l10n.traineeSubtitle),
+                onChanged: (value) => setState(() => isTrainee = value),
               ),
               const SizedBox(height: 16),
               Text(
@@ -965,8 +976,8 @@ class _DoctorDatesDialogState extends ConsumerState<_DoctorDatesDialog> {
                           for (final u in state.selectedDoctorUnavailabilities)
                             InputChip(
                               label: Text(u.date),
-                              deleteButtonTooltipMessage:
-                                  l10n.removeUnavailabilityTooltip(u.date),
+                              deleteButtonTooltipMessage: l10n
+                                  .removeUnavailabilityTooltip(u.date),
                               onDeleted: state.isSaving
                                   ? null
                                   : () => notifier.removeDoctorUnavailability(
@@ -1205,10 +1216,7 @@ Future<String?> showLinkDoctorUserDialog(
 }
 
 class _LinkDoctorUserDialog extends ConsumerStatefulWidget {
-  const _LinkDoctorUserDialog({
-    required this.doctor,
-    required this.allDoctors,
-  });
+  const _LinkDoctorUserDialog({required this.doctor, required this.allDoctors});
 
   final RosterDoctor doctor;
   final List<RosterDoctor> allDoctors;

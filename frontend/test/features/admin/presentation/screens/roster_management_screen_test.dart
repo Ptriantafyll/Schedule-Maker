@@ -512,23 +512,35 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Add Doctor'), findsNWidgets(2));
+    expect(find.text('Trainee'), findsOneWidget);
+    expect(
+      find.text('Must be paired with a non-trainee on every shift'),
+      findsOneWidget,
+    );
     await tester.enterText(find.byType(TextFormField).first, 'Dr. Nikos');
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Trainee'));
     await tester.tap(find.widgetWithText(FilterChip, 'ER'));
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
 
+    expect(fakeRepo.capturedDoctorIsTrainee, isTrue);
     expect(find.text('Dr. Nikos'), findsOneWidget);
+    expect(find.text('Trainee'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
-    // Edit Doctor
+    // Edit Doctor (also toggle trainee on)
     await tester.tap(find.byTooltip('Edit Dr. Panos'));
     await tester.pumpAndSettle();
 
     expect(find.text('Edit Doctor'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, 'Dr. Panos Edited');
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Trainee'));
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
 
     expect(find.text('Dr. Panos Edited'), findsOneWidget);
+    expect(find.text('Trainee'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
 
     // Delete Doctor
     await tester.tap(find.byTooltip('Delete Dr. Panos Edited'));
@@ -537,14 +549,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Dr. Panos Edited'), findsNothing);
+    expect(find.text('Trainee'), findsOneWidget);
 
     await tester.pumpWidget(buildScreen(fakeRepo, const Locale('el')));
     await tester.pumpAndSettle();
+
+    expect(find.text('Εκπαιδευόμενος'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Προσθήκη Ιατρού'));
     await tester.pumpAndSettle();
     expect(find.text('Όνομα Ιατρού'), findsOneWidget);
     expect(find.text('Ομάδα'), findsOneWidget);
+    expect(
+      find.text('Δεν εκτελεί εφημερίες χωρίς κάποιον έμπειρο'),
+      findsOneWidget,
+    );
+    expect(find.text('Εκπαιδευόμενος'), findsWidgets);
     expect(find.text('Επιλέξιμες Θέσεις'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Ακύρωση'));
     await tester.pumpAndSettle();

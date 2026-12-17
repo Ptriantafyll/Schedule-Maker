@@ -48,12 +48,17 @@ abstract class RosterRepository {
   Future<void> deleteShift({required String shiftId});
 
   Future<List<RosterDoctor>> fetchDoctors();
-  Future<RosterDoctor> createDoctor({required String name, String? teamId});
+  Future<RosterDoctor> createDoctor({
+    required String name,
+    String? teamId,
+    bool isTrainee = false,
+  });
   Future<RosterDoctor> updateDoctor({
     required String doctorId,
     String? name,
     String? teamId,
     bool clearTeam = false,
+    bool? isTrainee,
   });
   Future<void> deleteDoctor({required String doctorId});
 
@@ -189,8 +194,15 @@ class RosterRepositoryImpl implements RosterRepository {
   Future<List<RosterDoctor>> fetchDoctors() => remoteDataSource.fetchDoctors();
 
   @override
-  Future<RosterDoctor> createDoctor({required String name, String? teamId}) =>
-      remoteDataSource.createDoctor(name: name, teamId: teamId);
+  Future<RosterDoctor> createDoctor({
+    required String name,
+    String? teamId,
+    bool isTrainee = false,
+  }) => remoteDataSource.createDoctor(
+    name: name,
+    teamId: teamId,
+    isTrainee: isTrainee,
+  );
 
   @override
   Future<RosterDoctor> updateDoctor({
@@ -198,11 +210,13 @@ class RosterRepositoryImpl implements RosterRepository {
     String? name,
     String? teamId,
     bool clearTeam = false,
+    bool? isTrainee,
   }) => remoteDataSource.updateDoctor(
     doctorId: doctorId,
     name: name,
     teamId: teamId,
     clearTeam: clearTeam,
+    isTrainee: isTrainee,
   );
 
   @override

@@ -24,6 +24,7 @@ class FakeRosterRemoteDataSource implements RosterRemoteDataSource {
   bool? capturedGrantsDayOff;
   String? capturedTeamId;
   bool? capturedClearTeam;
+  bool? capturedIsTrainee;
   String? capturedDate;
   String? capturedRole;
   int? capturedMaxUses;
@@ -176,10 +177,12 @@ class FakeRosterRemoteDataSource implements RosterRemoteDataSource {
   Future<RosterDoctor> createDoctor({
     required String name,
     String? teamId,
+    bool isTrainee = false,
   }) async {
     lastCall = 'createDoctor';
     capturedName = name;
     capturedTeamId = teamId;
+    capturedIsTrainee = isTrainee;
     if (exceptionToThrow != null) throw exceptionToThrow!;
     return doctorToReturn!;
   }
@@ -190,12 +193,14 @@ class FakeRosterRemoteDataSource implements RosterRemoteDataSource {
     String? name,
     String? teamId,
     bool clearTeam = false,
+    bool? isTrainee,
   }) async {
     lastCall = 'updateDoctor';
     capturedId = doctorId;
     capturedName = name;
     capturedTeamId = teamId;
     capturedClearTeam = clearTeam;
+    capturedIsTrainee = isTrainee;
     if (exceptionToThrow != null) throw exceptionToThrow!;
     return doctorToReturn!;
   }
@@ -458,14 +463,24 @@ void main() {
 
     expect(await repository.fetchDoctors(), [doctor]);
     expect(
-      await repository.createDoctor(name: 'Dr. Panos', teamId: 'team-1'),
+      await repository.createDoctor(
+        name: 'Dr. Panos',
+        teamId: 'team-1',
+        isTrainee: true,
+      ),
       doctor,
     );
+    expect(fakeRemoteDataSource.capturedIsTrainee, isTrue);
     expect(
-      await repository.updateDoctor(doctorId: 'doc-1', clearTeam: true),
+      await repository.updateDoctor(
+        doctorId: 'doc-1',
+        clearTeam: true,
+        isTrainee: false,
+      ),
       doctor,
     );
     expect(fakeRemoteDataSource.capturedClearTeam, isTrue);
+    expect(fakeRemoteDataSource.capturedIsTrainee, isFalse);
 
     await repository.deleteDoctor(doctorId: 'doc-1');
     expect(fakeRemoteDataSource.lastCall, 'deleteDoctor');

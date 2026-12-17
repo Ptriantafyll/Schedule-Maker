@@ -1364,6 +1364,18 @@ abstract class AppLocalizations {
   /// **'Team'**
   String get teamFieldLabel;
 
+  /// No description provided for @trainee.
+  ///
+  /// In en, this message translates to:
+  /// **'Trainee'**
+  String get trainee;
+
+  /// No description provided for @traineeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Must be paired with a non-trainee on every shift'**
+  String get traineeSubtitle;
+
   /// No description provided for @eligiblePositionsLabel.
   ///
   /// In en, this message translates to:
