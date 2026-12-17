@@ -31,6 +31,7 @@ class DoctorBase(BaseModel):
     name: str
     department_id: uuid.UUID
     team_id: Optional[uuid.UUID] = None
+    is_trainee: bool = False
 
 
 class DoctorCreate(BaseModel):
@@ -40,6 +41,7 @@ class DoctorCreate(BaseModel):
     """
     name: str
     team_id: Optional[uuid.UUID] = None
+    is_trainee: bool = False
 
     model_config = ConfigDict(extra="forbid")
 
@@ -53,6 +55,7 @@ class DoctorUpdate(BaseModel):
 
     name: Optional[str] = None
     team_id: Optional[uuid.UUID] = None
+    is_trainee: Optional[bool] = None
 
     model_config = ConfigDict(extra="forbid")
 

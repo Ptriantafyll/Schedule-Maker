@@ -160,6 +160,7 @@ def _build_domain_doctors(
             email=emails_by_doctor_id.get(doc_model.id, ""),
             unavailability=unavailabilities_by_doctor_id.get(doc_model.id, set()),
             pre_assignments=pre_assignments_by_doctor_id.get(doc_model.id, []),
+            is_trainee=doc_model.is_trainee,
         )
     return domain_doctors_by_id
 

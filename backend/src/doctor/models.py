@@ -33,6 +33,7 @@ class Doctor(SyncBase, table=True):
     team_id: Optional[uuid.UUID] = Field(
         default=None, foreign_key="team.id", nullable=True
     )
+    is_trainee: bool = Field(default=False, nullable=False)
 
 
 class DoctorUnavailability(SyncBase, table=True):

@@ -19,6 +19,8 @@ def _create_test_workbook_bytes(doctor_rows: list[dict]) -> bytes:
     ws.title = "Doctors"
     if doctor_rows:
         headers = list(doctor_rows[0].keys())
+        if "Trainee" not in headers:
+            headers.append("Trainee")
         ws.append(headers)
         for row in doctor_rows:
             ws.append([row.get(h) for h in headers])

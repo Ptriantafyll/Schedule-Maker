@@ -8,7 +8,10 @@ import datetime
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
+from sqlalchemy import create_engine, inspect, text
 from sqlmodel import Session
+
+from src.db import connection as db_connection
 
 
 from src.department.schemas import DepartmentCreate
@@ -2811,6 +2814,7 @@ def test_doctor_read_schema_defaults_position_ids():
         updated_at=now,
     )
     assert schema.position_ids == []
+    assert schema.is_trainee is False
 
 
 # --- DoctorRead.position_ids in Doctor Responses & Roster Exclusion ---
@@ -2854,7 +2858,9 @@ def test_list_doctors_route_includes_position_ids_and_excludes_deleted(
 
     doctors_by_id = {item["id"]: item for item in response.json()}
     assert doctors_by_id[str(new_doctor.id)]["position_ids"] == [str(position.id)]
+    assert doctors_by_id[str(new_doctor.id)]["is_trainee"] is False
     assert doctors_by_id[str(other_doctor.id)]["position_ids"] == []
+    assert doctors_by_id[str(other_doctor.id)]["is_trainee"] is False
 
 
 def test_get_doctor_route_includes_position_ids(
@@ -2873,6 +2879,7 @@ def test_get_doctor_route_includes_position_ids(
     )
     assert response.status_code == 200
     assert response.json()["position_ids"] == [str(position.id)]
+    assert response.json()["is_trainee"] is False
 
 
 def test_create_doctor_route_includes_empty_position_ids(
@@ -2880,7 +2887,7 @@ def test_create_doctor_route_includes_empty_position_ids(
     team,
     department_admin_headers,
 ):
-    """POST /api/v1/doctors returns position_ids defaulting to []."""
+    """POST /api/v1/doctors returns position_ids defaulting to [] and persists is_trainee."""
     response = client.post(
         "api/v1/doctors",
         json={"name": "Dr Fresh", "team_id": str(team.id)},
@@ -2888,6 +2895,28 @@ def test_create_doctor_route_includes_empty_position_ids(
     )
     assert response.status_code == 201
     assert response.json()["position_ids"] == []
+    assert response.json()["is_trainee"] is False
+
+    trainee_response = client.post(
+        "api/v1/doctors",
+        json={"name": "Dr Trainee", "team_id": str(team.id), "is_trainee": True},
+        headers=department_admin_headers,
+    )
+    assert trainee_response.status_code == 201
+    trainee_data = trainee_response.json()
+    assert trainee_data["is_trainee"] is True
+
+    get_trainee_resp = client.get(
+        f"api/v1/doctors/{trainee_data['id']}",
+        headers=department_admin_headers,
+    )
+    assert get_trainee_resp.status_code == 200
+    assert get_trainee_resp.json()["is_trainee"] is True
+
+    list_resp = client.get("api/v1/doctors", headers=department_admin_headers)
+    assert list_resp.status_code == 200
+    by_id = {item["id"]: item for item in list_resp.json()}
+    assert by_id[trainee_data["id"]]["is_trainee"] is True
 
 
 def test_list_doctors_roster_route_excludes_position_ids(
@@ -2935,12 +2964,54 @@ def test_update_doctor_route_rename_keeps_team_and_position_ids(
     assert data["name"] == "Dr Panos Updated"
     assert data["team_id"] == str(team.id)
     assert data["position_ids"] == [str(position.id)]
+    assert data["is_trainee"] is False
     assert data["sync_status"] is False
 
     session.refresh(new_doctor)
     assert new_doctor.name == "Dr Panos Updated"
     assert new_doctor.team_id == team.id
     assert new_doctor.sync_status is False
+
+
+def test_update_doctor_route_toggle_is_trainee(
+    client,
+    session,
+    new_doctor,
+    department_admin_headers,
+):
+    """PATCH /doctors/{id} toggles is_trainee and preserves it when omitted in later patches.
+
+    Closest existing test: test_update_doctor_route_reassign_team (which checks team lookup/swap).
+    """
+    to_trainee = client.patch(
+        f"api/v1/doctors/{new_doctor.id}",
+        json={"is_trainee": True},
+        headers=department_admin_headers,
+    )
+    assert to_trainee.status_code == 200
+    assert to_trainee.json()["is_trainee"] is True
+    session.refresh(new_doctor)
+    assert new_doctor.is_trainee is True
+
+    rename_only = client.patch(
+        f"api/v1/doctors/{new_doctor.id}",
+        json={"name": "Dr Trainee Kept"},
+        headers=department_admin_headers,
+    )
+    assert rename_only.status_code == 200
+    assert rename_only.json()["is_trainee"] is True
+    session.refresh(new_doctor)
+    assert new_doctor.is_trainee is True
+
+    to_non_trainee = client.patch(
+        f"api/v1/doctors/{new_doctor.id}",
+        json={"is_trainee": False},
+        headers=department_admin_headers,
+    )
+    assert to_non_trainee.status_code == 200
+    assert to_non_trainee.json()["is_trainee"] is False
+    session.refresh(new_doctor)
+    assert new_doctor.is_trainee is False
 
 
 def test_update_doctor_route_reassign_team(
@@ -3962,6 +4033,68 @@ def test_link_doctor_to_user_conflict_and_validation_errors(
         json={"user_id": str(second_user.id)},
         headers=department_admin_headers,
     ).status_code == 404
+
+
+def test_init_db_adds_is_trainee_column_to_legacy_doctor_table_idempotently(monkeypatch):
+    """init_db adds is_trainee with default FALSE to legacy doctor tables and is safe to re-run.
+
+    Closest existing test: none exists in src/ for init_db column migrations.
+    """
+    legacy_engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+    )
+    try:
+        with legacy_engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE doctor (
+                        id CHAR(32) NOT NULL PRIMARY KEY,
+                        created_at DATETIME NOT NULL,
+                        updated_at DATETIME NOT NULL,
+                        is_deleted BOOLEAN NOT NULL,
+                        sync_status BOOLEAN NOT NULL,
+                        name VARCHAR NOT NULL,
+                        department_id CHAR(32) NOT NULL,
+                        team_id CHAR(32)
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO doctor (
+                        id, created_at, updated_at, is_deleted, sync_status, name, department_id, team_id
+                    ) VALUES (
+                        '11111111111111111111111111111111',
+                        '2026-01-01 00:00:00',
+                        '2026-01-01 00:00:00',
+                        0,
+                        0,
+                        'Dr Legacy',
+                        '22222222222222222222222222222222',
+                        NULL
+                    )
+                    """
+                )
+            )
+
+        monkeypatch.setattr(db_connection, "engine", legacy_engine)
+        db_connection.init_db()
+        db_connection.init_db()
+
+        cols = {col["name"] for col in inspect(legacy_engine).get_columns("doctor")}
+        assert "is_trainee" in cols
+
+        with legacy_engine.connect() as conn:
+            legacy_val = conn.execute(
+                text("SELECT is_trainee FROM doctor WHERE name = 'Dr Legacy'")
+            ).scalar_one()
+        assert bool(legacy_val) is False
+    finally:
+        legacy_engine.dispose()
 
 
 

@@ -37,16 +37,27 @@ from src.schedule.service import (
 )
 
 
-def _create_test_workbook_bytes(doctor_rows: list[dict]) -> bytes:
-    """Helper to generate an in-memory .xlsx file with a Doctors sheet."""
+def _create_test_workbook_bytes(
+    doctor_rows: list[dict],
+    shift_rows: list[dict] | None = None,
+) -> bytes:
+    """Helper to generate an in-memory .xlsx file with Doctors (and optional Shifts) sheets."""
     wb = Workbook()
     ws = wb.active
     ws.title = "Doctors"
     if doctor_rows:
         headers = list(doctor_rows[0].keys())
+        if "Trainee" not in headers:
+            headers.append("Trainee")
         ws.append(headers)
         for row in doctor_rows:
             ws.append([row.get(h) for h in headers])
+    if shift_rows:
+        shifts_ws = wb.create_sheet(title="Shifts")
+        shift_headers = list(shift_rows[0].keys())
+        shifts_ws.append(shift_headers)
+        for row in shift_rows:
+            shifts_ws.append([row.get(h) for h in shift_headers])
     output = io.BytesIO()
     wb.save(output)
     return output.getvalue()
@@ -1306,9 +1317,18 @@ def test_generate_schedule_from_excel_syncs_new_teams_and_doctors_to_db(session)
         {"Name": "Dr. Eric Foreman", "Email": "foreman@hospital.org", "Position": "General Surgery", "Team": "Alpha"},
         {"Name": "Dr. Robert Chase", "Email": "chase@hospital.org", "Position": "General Surgery", "Team": "Beta"},
         {"Name": "Dr. James Wilson", "Email": "wilson@hospital.org", "Position": "General Surgery", "Team": "Beta"},
-        {"Name": "Dr. Lisa Cuddy", "Email": "cuddy@hospital.org", "Position": "General Surgery", "Team": ""},
+        {"Name": "Dr. Lisa Cuddy", "Email": "cuddy@hospital.org", "Position": "General Surgery", "Team": "", "Trainee": "Yes"},
     ]
-    file_bytes = _create_test_workbook_bytes(doctor_rows)
+    shift_rows = [
+        {
+            "Position": "General Surgery",
+            "Shift Name": "Duty",
+            "Doctors Per Shift": 2,
+            "Duty Days": "Mon-Fri",
+            "Grants Day Off": "No",
+        }
+    ]
+    file_bytes = _create_test_workbook_bytes(doctor_rows, shift_rows=shift_rows)
 
     draft = generate_schedule_from_excel(
         session=session,
@@ -1340,15 +1360,45 @@ def test_generate_schedule_from_excel_syncs_new_teams_and_doctors_to_db(session)
     assert "Dr. Gregory House" in doc_names
     assert "Dr. Lisa Cuddy" in doc_names
 
-    # Verify teamless doctor Cuddy has team_id=None
+    # Verify teamless doctor Cuddy has team_id=None and is_trainee=True
     cuddy_db = next(d for d in db_doctors if d.name == "Dr. Lisa Cuddy")
     assert cuddy_db.team_id is None
+    assert cuddy_db.is_trainee is True
+
+    house_db = next(d for d in db_doctors if d.name == "Dr. Gregory House")
+    assert house_db.is_trainee is False
 
     # 4. DoctorPosition links created
     doc_pos_links = session.exec(
         select(DoctorPositionModel).where(DoctorPositionModel.position_id == gen_surg_pos.id)
     ).all()
     assert len(doc_pos_links) == 6
+
+    # 5. Re-sync updates existing doctors' is_trainee in both directions
+    updated_rows = [
+        {"Name": "Dr. Gregory House", "Email": "house@hospital.org", "Position": "General Surgery", "Team": "Alpha", "Trainee": "No"},
+        {"Name": "Dr. Allison Cameron", "Email": "cameron@hospital.org", "Position": "General Surgery", "Team": "Alpha", "Trainee": "No"},
+        {"Name": "Dr. Eric Foreman", "Email": "foreman@hospital.org", "Position": "General Surgery", "Team": "Alpha", "Trainee": "No"},
+        {"Name": "Dr. Robert Chase", "Email": "chase@hospital.org", "Position": "General Surgery", "Team": "Beta", "Trainee": "Yes"},
+        {"Name": "Dr. James Wilson", "Email": "wilson@hospital.org", "Position": "General Surgery", "Team": "Beta", "Trainee": "No"},
+        {"Name": "Dr. Lisa Cuddy", "Email": "cuddy@hospital.org", "Position": "General Surgery", "Team": "", "Trainee": "No"},
+    ]
+    generate_schedule_from_excel(
+        session=session,
+        file_bytes=_create_test_workbook_bytes(updated_rows, shift_rows=shift_rows),
+        department_id=dept.id,
+        target_month="2026-12",
+        source_filename="december_roster.xlsx",
+        sync_roster=True,
+    )
+    session.refresh(cuddy_db)
+    chase_db = next(
+        d
+        for d in doctor_repository.get_active_doctors_for_department(session, dept.id)
+        if d.name == "Dr. Robert Chase"
+    )
+    assert cuddy_db.is_trainee is False
+    assert chase_db.is_trainee is True
 
 
 def _seed_roster_department(session, doctor_count: int = 6):

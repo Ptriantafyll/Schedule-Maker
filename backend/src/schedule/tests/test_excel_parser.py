@@ -10,6 +10,7 @@ from src.schedule.excel_parser import parse_excel_schedule_workbook
 def _create_workbook_bytes(
     sheets_or_rows: dict[str, list[dict]] | list[dict],
     sheet_name: str = "Doctors",
+    include_trainee: bool = True,
 ) -> bytes:
     """Helper to generate an in-memory .xlsx file from a list of dicts or multi-sheet dict."""
     if isinstance(sheets_or_rows, list):
@@ -25,6 +26,8 @@ def _create_workbook_bytes(
         first = False
         if rows:
             headers = list(rows[0].keys())
+            if name == "Doctors" and include_trainee and "Trainee" not in headers:
+                headers.append("Trainee")
             ws.append(headers)
             for row in rows:
                 ws.append([row.get(h) for h in headers])
@@ -193,20 +196,36 @@ def test_missing_doctors_sheet_raises_error():
 
 
 def test_missing_required_column_raises_error():
-    """Verify that missing required columns like Position raises a ValueError."""
-    rows = [
+    """Verify that missing required columns like Position or Trainee raise a ValueError."""
+    rows_missing_pos = [
         {
             "Name": "Dr. Gregory House",
             "Email": "house@hospital.org",
             # Missing Position!
             "Team": "Alpha",
+            "Trainee": "No",
         }
     ]
 
-    file_bytes = _create_workbook_bytes(rows)
     with pytest.raises(ValueError, match="Position"):
         parse_excel_schedule_workbook(
-            file_bytes=file_bytes,
+            file_bytes=_create_workbook_bytes(rows_missing_pos),
+            department_name="Emergency",
+            target_month="2026-11",
+        )
+
+    rows_missing_trainee = [
+        {
+            "Name": "Dr. Gregory House",
+            "Email": "house@hospital.org",
+            "Position": "ER",
+            "Team": "Alpha",
+        }
+    ]
+
+    with pytest.raises(ValueError, match="Trainee"):
+        parse_excel_schedule_workbook(
+            file_bytes=_create_workbook_bytes(rows_missing_trainee, include_trainee=False),
             department_name="Emergency",
             target_month="2026-11",
         )
@@ -593,4 +612,45 @@ def test_parse_doctor_with_conflicting_unavailability_and_pre_assignment_raises_
     assert "Dr. Gregory House" in error_message
     assert "cannot be pre-assigned on unavailable day" in error_message
     assert "2026-11-04" in error_message
+
+
+def test_parse_trainee_column_values_and_invalid_raises():
+    """Verify Trainee column parses truthy/falsy/blank values and rejects invalid values.
+
+    Closest existing test: test_missing_required_column_raises_error (checks header presence).
+    """
+    rows = [
+        {"Name": "Dr Yes", "Email": "y@h.org", "Position": "ER", "Trainee": " Yes "},
+        {"Name": "Dr True", "Email": "t@h.org", "Position": "ER", "Trainee": "true"},
+        {"Name": "Dr One", "Email": "1@h.org", "Position": "ER", "Trainee": 1},
+        {"Name": "Dr No", "Email": "n@h.org", "Position": "ER", "Trainee": "NO"},
+        {"Name": "Dr False", "Email": "f@h.org", "Position": "ER", "Trainee": "false"},
+        {"Name": "Dr Zero", "Email": "0@h.org", "Position": "ER", "Trainee": 0},
+        {"Name": "Dr None", "Email": "none@h.org", "Position": "ER", "Trainee": None},
+        {"Name": "Dr Blank", "Email": "b@h.org", "Position": "ER", "Trainee": "   "},
+    ]
+    dept = parse_excel_schedule_workbook(
+        file_bytes=_create_workbook_bytes(rows),
+        department_name="ER Dept",
+        target_month="2026-11",
+    )
+    by_name = {d.name: d.is_trainee for d in dept.doctors}
+    assert by_name["Dr Yes"] is True
+    assert by_name["Dr True"] is True
+    assert by_name["Dr One"] is True
+    assert by_name["Dr No"] is False
+    assert by_name["Dr False"] is False
+    assert by_name["Dr Zero"] is False
+    assert by_name["Dr None"] is False
+    assert by_name["Dr Blank"] is False
+
+    invalid_rows = [
+        {"Name": "Dr Bad", "Email": "bad@h.org", "Position": "ER", "Trainee": "maybe"}
+    ]
+    with pytest.raises(ValueError, match="Trainee"):
+        parse_excel_schedule_workbook(
+            file_bytes=_create_workbook_bytes(invalid_rows),
+            department_name="ER Dept",
+            target_month="2026-11",
+        )
 

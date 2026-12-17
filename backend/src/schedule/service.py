@@ -38,7 +38,8 @@ from src.shift.schemas import ShiftCreate
 from src.schedule.schemas import ExcelRosterDiffResponse, MissingDoctorDiffItem, NewDoctorDiffItem
 
 logger = logging.getLogger(__name__)
-_generation_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="schedule-solver")
+_generation_executor = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="schedule-solver")
 _job_enqueue_lock = threading.Lock()
 
 
@@ -215,6 +216,7 @@ def _sync_roster_from_domain_to_db(
             if doc_model.is_deleted:
                 doc_model.is_deleted = False
             doc_model.team_id = assigned_team_id
+            doc_model.is_trainee = doc.is_trainee
             doc_model.updated_at = datetime.datetime.now(datetime.timezone.utc)
             session.add(doc_model)
         else:
@@ -222,6 +224,7 @@ def _sync_roster_from_domain_to_db(
                 name=doc.name,
                 department_id=department_id,
                 team_id=assigned_team_id,
+                is_trainee=doc.is_trainee,
             )
             session.add(doc_model)
         session.flush()
@@ -415,14 +418,16 @@ def _prepare_excel_domain(
     if not department or department.is_deleted:
         raise ValueError(f"Department not found: {department_id}")
 
-    dept_domain = parse_excel_schedule_workbook(file_bytes, department.name, target_month)
+    dept_domain = parse_excel_schedule_workbook(
+        file_bytes, department.name, target_month)
     if config_override:
         dept_domain.config = config_override
 
     if sync_roster and ignored_new_doctors:
         ignored_set = {_norm(name) for name in ignored_new_doctors}
         for team in dept_domain.teams:
-            team.doctors = [d for d in team.doctors if _norm(d.name) not in ignored_set]
+            team.doctors = [d for d in team.doctors if _norm(
+                d.name) not in ignored_set]
         dept_domain.teamless_doctors = [
             d for d in dept_domain.teamless_doctors if _norm(d.name) not in ignored_set
         ]
@@ -443,7 +448,8 @@ def _run_generation_job(
 ) -> None:
     """Executes a queued schedule generation job inside a dedicated DB session."""
     with Session(bind) as worker_session:
-        job = schedule_repository.get_generation_job_by_id(worker_session, job_id)
+        job = schedule_repository.get_generation_job_by_id(
+            worker_session, job_id)
         if not job:
             return
         job.status = "running"
@@ -460,12 +466,15 @@ def _run_generation_job(
         except Exception as exc:  # pylint: disable=broad-except
             logger.exception("Schedule generation job %s failed", job_id)
             worker_session.rollback()
-            failed_job = schedule_repository.get_generation_job_by_id(worker_session, job_id)
+            failed_job = schedule_repository.get_generation_job_by_id(
+                worker_session, job_id)
             if failed_job:
                 failed_job.status = "failed"
                 failed_job.error_message = str(exc)
-                failed_job.completed_at = datetime.datetime.now(datetime.timezone.utc)
-                schedule_repository.update_generation_job(worker_session, failed_job)
+                failed_job.completed_at = datetime.datetime.now(
+                    datetime.timezone.utc)
+                schedule_repository.update_generation_job(
+                    worker_session, failed_job)
 
 
 def enqueue_schedule_generation_from_roster(
@@ -570,7 +579,8 @@ def enqueue_schedule_generation_from_excel(
                     )
                     if doc and not doc.is_deleted:
                         doc.is_deleted = True
-                        doc.updated_at = datetime.datetime.now(datetime.timezone.utc)
+                        doc.updated_at = datetime.datetime.now(
+                            datetime.timezone.utc)
                         worker_session.add(doc)
                 worker_session.flush()
             if sync_roster:
@@ -590,7 +600,8 @@ def enqueue_schedule_generation_from_excel(
             )
 
         bind = session.get_bind()
-        _generation_executor.submit(_run_generation_job, job.id, bind, _excel_work)
+        _generation_executor.submit(
+            _run_generation_job, job.id, bind, _excel_work)
         return job
 
 

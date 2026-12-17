@@ -287,7 +287,8 @@ def _resolve_shift_for_pre_assignment(
         primary_pos.shifts[0].name = shift_name
         return primary_pos.shifts[0]
 
-    new_shift = Shift(name=shift_name, doctors_per_shift=1, grants_day_off=True)
+    new_shift = Shift(name=shift_name, doctors_per_shift=1,
+                      grants_day_off=True)
     primary_pos.shifts.append(new_shift)
     return new_shift
 
@@ -362,6 +363,19 @@ def _parse_pre_assignments(
     return pre_assignments
 
 
+def _parse_is_trainee(raw_val) -> bool:
+    """Parses a doctors is_trainee field from the an Excel cell string"""
+    if raw_val is None or str(raw_val).strip() == "":
+        return False
+
+    lowercase_val = str(raw_val).strip().lower()
+    if lowercase_val in ["yes", "true", "1"]:
+        return True
+    elif lowercase_val in ["no", "false", "0"]:
+        return False
+    else:
+        raise ValueError(f"Invalid value for Trainee: {lowercase_val}")
+
 
 def parse_excel_schedule_workbook(
     file_bytes: bytes,
@@ -390,7 +404,7 @@ def parse_excel_schedule_workbook(
     doctor_rows = _read_sheet_rows(
         wb["Doctors"],
         sheet_name="Doctors",
-        required_columns=["Name", "Email", "Position"]
+        required_columns=["Name", "Email", "Position", "Trainee"]
     )
     if not doctor_rows:
         raise ValueError("No doctor records found in 'Doctors' sheet")
@@ -417,7 +431,8 @@ def parse_excel_schedule_workbook(
 
     for r in doctor_rows:
         pos_raw = str(r.get("Position") or "").strip()
-        doc_position_names = [p.strip() for p in pos_raw.split(",") if p.strip()]
+        doc_position_names = [p.strip()
+                              for p in pos_raw.split(",") if p.strip()]
         doc_positions = [positions_by_name[p] for p in doc_position_names]
 
         unavailability = _parse_unavailability(
@@ -450,6 +465,7 @@ def parse_excel_schedule_workbook(
             email=str(r.get("Email")).strip(),
             unavailability=unavailability,
             pre_assignments=pre_assignments,
+            is_trainee=_parse_is_trainee(r.get("Trainee"))
         )
 
         for pos in doc_positions:

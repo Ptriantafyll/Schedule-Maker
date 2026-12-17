@@ -162,12 +162,14 @@ def stage_doctor(
     name: str,
     department_id: uuid.UUID,
     team_id: Optional[uuid.UUID] = None,
+    is_trainee: bool = False
 ) -> DoctorModel:
     """Adds a doctor in the db without commiting"""
     new_doctor = DoctorModel(
         name=name,
         department_id=department_id,
         team_id=team_id,
+        is_trainee=is_trainee,
     )
     session.add(new_doctor)
     session.flush()
@@ -179,12 +181,14 @@ def create_doctor(
     name: str,
     department_id: uuid.UUID,
     team_id: Optional[uuid.UUID] = None,
+    is_trainee: bool = False
 ) -> DoctorModel:
     """Creates a new doctor in the database"""
     new_doctor = DoctorModel(
         name=name,
         department_id=department_id,
         team_id=team_id,
+        is_trainee=is_trainee,
     )
     session.add(new_doctor)
     session.commit()
@@ -573,6 +577,7 @@ def update_doctor(
     *,
     name: Optional[str] = None,
     team_id: uuid.UUID | None | object = UNSET,
+    is_trainee: Optional[bool] = None,
     commit: bool = False,
 ) -> DoctorModel:
     """Updates a doctor's name and/or team assignment."""
@@ -581,6 +586,9 @@ def update_doctor(
 
     if team_id is not UNSET:
         doctor.team_id = team_id
+
+    if is_trainee is not None:
+        doctor.is_trainee = is_trainee
 
     return _sync_metadata(session, doctor, commit=commit)
 
@@ -719,7 +727,8 @@ def migrate_doctor_schedule_dates(
                 session, to_doctor_id, unavail.date, include_deleted=True
             )
             if existing is None:
-                session.add(DoctorUnavailabilityModel(doctor_id=to_doctor_id, date=unavail.date))
+                session.add(DoctorUnavailabilityModel(
+                    doctor_id=to_doctor_id, date=unavail.date))
                 session.flush()
             elif existing.is_deleted:
                 restore_doctor_unavailability(session, existing, commit=False)

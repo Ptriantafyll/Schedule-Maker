@@ -32,7 +32,8 @@ class _PlateauStopCallback(cp_model.CpSolverSolutionCallback):
         with self._lock:
             if self._timer is not None:
                 self._timer.cancel()
-            self._timer = threading.Timer(self._plateau_seconds, self.StopSearch)
+            self._timer = threading.Timer(
+                self._plateau_seconds, self.StopSearch)
             self._timer.daemon = True
             self._timer.start()
 
@@ -73,7 +74,8 @@ class ShiftScheduler:  # pylint: disable=too-many-instance-attributes
         holiday_dates = set()
         if self.country_code:
             try:
-                holiday_dates = set(holidays.country_holidays(self.country_code, years=year).keys())
+                holiday_dates = set(holidays.country_holidays(
+                    self.country_code, years=year).keys())
             except NotImplementedError:
                 holiday_dates = set()
 
@@ -150,9 +152,11 @@ class ShiftScheduler:  # pylint: disable=too-many-instance-attributes
                     f"shift_assignment_{day_index}_{position}_{shift}_{doctor}")
                 self.shift_assignments[(
                     day_index, position, shift, doctor)] = var
-                self._vars_by_day_doctor.setdefault((day_index, doctor), []).append(var)
+                self._vars_by_day_doctor.setdefault(
+                    (day_index, doctor), []).append(var)
                 self._vars_by_doctor.setdefault(doctor, []).append(var)
-                self._vars_by_slot.setdefault((day_index, position, shift), []).append(var)
+                self._vars_by_slot.setdefault(
+                    (day_index, position, shift), []).append(var)
 
                 if (date, shift) in pre_assignments:
                     self.model.add(self.shift_assignments[(
@@ -252,8 +256,10 @@ class ShiftScheduler:  # pylint: disable=too-many-instance-attributes
                 if not psk_shifts:
                     self.model.add(weekend_off == 1)
                 else:
-                    self.model.add(sum(psk_shifts) == 0).only_enforce_if(weekend_off)
-                    self.model.add(sum(psk_shifts) >= 1).only_enforce_if(weekend_off.Not())
+                    self.model.add(sum(psk_shifts) ==
+                                   0).only_enforce_if(weekend_off)
+                    self.model.add(sum(psk_shifts) >= 1).only_enforce_if(
+                        weekend_off.Not())
                 weekend_off_vars.append(weekend_off)
 
             self.weekend_off_vars[doctor] = weekend_off_vars
@@ -275,7 +281,8 @@ class ShiftScheduler:  # pylint: disable=too-many-instance-attributes
                 continue
             available = len(self._get_assignment_vars_for(doctor=doctor))
             if available < 4:
-                logger.warning("  %s: only %s assignment vars", doctor.name, available)
+                logger.warning("  %s: only %s assignment vars",
+                               doctor.name, available)
 
         for doctor in self.department.doctors:
             if doctor.pre_assignments:
@@ -349,6 +356,34 @@ class ShiftScheduler:  # pylint: disable=too-many-instance-attributes
                 yesterday_day_off_shifts = self._get_day_off_vars_for_team(
                     team, day_index-1)
                 self.model.add(sum(yesterday_day_off_shifts) <= 1)
+
+    def _add_hard_constraint_trainee_supervision(self):
+        """Ensures that a trainee doctor never picks up a shift on their own."""
+        for position in self.department.positions:
+            eligible = (
+                position.eligible_doctors
+                if position.eligible_doctors
+                else self.department.doctors
+            )
+            trainees = [doc for doc in eligible if doc.is_trainee]
+            if not trainees:
+                continue
+
+            for day_index, date in enumerate(self.dates):
+                if date.weekday() not in position.duty_days:
+                    continue
+
+                for shift in position.shifts:
+                    trainee_vars = [
+                        self.shift_assignments[(
+                            day_index, position, shift, doc)]
+                        for doc in trainees
+                        if (day_index, position, shift, doc) in self.shift_assignments
+                    ]
+                    if trainee_vars:
+                        self.model.add(
+                            sum(trainee_vars) <= shift.doctors_per_shift - 1
+                        )
 
     def _add_soft_constraint_penalize_duty_gap(self, gap_size: int, weight: int):
         """
@@ -433,8 +468,10 @@ class ShiftScheduler:  # pylint: disable=too-many-instance-attributes
                 if not psk_shifts:
                     self.model.add(weekend_off == 1)
                 else:
-                    self.model.add(sum(psk_shifts) == 0).only_enforce_if(weekend_off)
-                    self.model.add(sum(psk_shifts) >= 1).only_enforce_if(weekend_off.Not())
+                    self.model.add(sum(psk_shifts) ==
+                                   0).only_enforce_if(weekend_off)
+                    self.model.add(sum(psk_shifts) >= 1).only_enforce_if(
+                        weekend_off.Not())
 
                 self.rewards.append(
                     self.department.config.w_full_wkend_off_bonus * weekend_off)
@@ -512,7 +549,8 @@ class ShiftScheduler:  # pylint: disable=too-many-instance-attributes
                 if position.eligible_doctors
                 else self.department.doctors
             )
-            duty_dates = [d for d in self.dates if d.weekday() in position.duty_days]
+            duty_dates = [d for d in self.dates if d.weekday()
+                          in position.duty_days]
             needed_per_day = sum(s.doctors_per_shift for s in position.shifts)
             total_needed = len(duty_dates) * needed_per_day
             total_shifts_needed += total_needed
@@ -531,6 +569,7 @@ class ShiftScheduler:  # pylint: disable=too-many-instance-attributes
                 available_slots,
             )
 
+            has_trainees = any(d.is_trainee for d in eligible_docs)
             for date in duty_dates:
                 available_on_day = sum(
                     1 for d in eligible_docs if date not in d.unavailability
@@ -544,6 +583,23 @@ class ShiftScheduler:  # pylint: disable=too-many-instance-attributes
                         needed_per_day,
                         available_on_day,
                     )
+
+                if has_trainees:
+                    available_non_trainees = sum(
+                        1
+                        for d in eligible_docs
+                        if not d.is_trainee and date not in d.unavailability
+                    )
+
+                    if available_non_trainees == 0:
+                        logger.warning(
+                            "No available non-trainee on %s (%s) for %s (total_available=%s)",
+                            date,
+                            date.strftime("%a"),
+                            position.name,
+                            available_on_day,
+                        )
+
         return total_shifts_needed
 
     def create_schedule(self, month: int, year: int):
@@ -565,6 +621,7 @@ class ShiftScheduler:  # pylint: disable=too-many-instance-attributes
         )
 
         self._add_hard_constraint_doctors_per_shift()
+        self._add_hard_constraint_trainee_supervision()
         self._add_hard_constraint_one_shift_per_doctor_per_day()
         self._add_hard_constraint_no_consecutive_shifts()
         self._add_hard_constraint_max_duties_per_doc_per_month()

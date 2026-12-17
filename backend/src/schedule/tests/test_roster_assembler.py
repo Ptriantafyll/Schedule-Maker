@@ -58,7 +58,7 @@ def roster_setup_fixture(session, user_factory):
         session, name="Dr Alice", department_id=dept.id, team_id=team.id
     )
     doc_bob = doctor_repository.create_doctor(
-        session, name="Dr Bob", department_id=dept.id, team_id=None
+        session, name="Dr Bob", department_id=dept.id, team_id=None, is_trainee=True
     )
 
     # User account for Alice, none for Bob
@@ -138,6 +138,8 @@ def test_assemble_department_from_db_success(session, roster_setup):
     doctors_by_name = {d.name: d for d in domain_dept.doctors}
     assert doctors_by_name["Dr Alice"].email == "alice@hospital.com"
     assert doctors_by_name["Dr Bob"].email == ""
+    assert doctors_by_name["Dr Alice"].is_trainee is False
+    assert doctors_by_name["Dr Bob"].is_trainee is True
 
     # Check unavailability & pre-assignment mapping
     assert doctors_by_name["Dr Alice"].unavailability == {datetime.date(2026, 11, 10)}

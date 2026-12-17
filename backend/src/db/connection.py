@@ -56,6 +56,19 @@ def _ensure_invitation_multi_use_columns() -> None:
                 )
             )
 
+def _ensure_doctor_trainee_column() -> None:
+    """Adds is_trainee to exinsting doctor table if missing."""
+    existing_cols = {
+        col["name"] for col in inspect(engine).get_columns("doctor")
+    }
+
+    with engine.begin() as conn:
+        if "is_trainee" not in existing_cols:
+            conn.execute(
+                text(
+                    "ALTER TABLE doctor ADD COLUMN is_trainee BOOLEAN NOT NULL DEFAULT FALSE"
+                )
+            )
 
 def init_db() -> None:
     """
@@ -73,6 +86,7 @@ def init_db() -> None:
 
     SQLModel.metadata.create_all(engine)
     _ensure_invitation_multi_use_columns()
+    _ensure_doctor_trainee_column()
     logger.info("Database initialized")
 
 

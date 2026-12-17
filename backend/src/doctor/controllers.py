@@ -144,6 +144,7 @@ def create_doctor_controller(
         name=doctor_data.name,
         team_id=doctor_data.team_id,
         department_id=department_id,
+        is_trainee=doctor_data.is_trainee,
     )
     return _to_doctor_read(doctor, [])
 
@@ -240,6 +241,7 @@ def update_doctor_controller(
         doctor=doctor,
         name=update_fields.get("name"),
         team_id=team_id_arg,
+        is_trainee=update_fields.get("is_trainee"),
         commit=True,
     )
     return _get_doctor_read_with_positions(session, updated_doctor, department_id)
