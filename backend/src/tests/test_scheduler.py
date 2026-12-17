@@ -5,6 +5,7 @@ Unit tests for ShiftScheduler constraints and date calculations.
 """
 
 import datetime
+import logging
 import os
 import time
 from ortools.sat.python import cp_model
@@ -162,6 +163,31 @@ def test_hard_constraint_doctors_per_shift():
                 )
                 assert assigned_count == shift.doctors_per_shift, f"Day {day_index}, {position.name}/{shift.name}: expected {shift.doctors_per_shift} doctor(s), got {assigned_count}"
 
+    trainee = Doctor(name="Dr. Trainee", email="trainee@test.com", is_trainee=True)
+    doctors = [
+        Doctor(name="Dr. A", email="a@test.com"),
+        Doctor(name="Dr. B", email="b@test.com"),
+        Doctor(name="Dr. C", email="c@test.com"),
+        Doctor(name="Dr. D", email="d@test.com"),
+        trainee,
+    ]
+    shift = Shift(name="Night", doctors_per_shift=1)
+    position = Position(name="ER", shifts=[shift])
+    solo_dept = Department(name="Solo Check", teamless_doctors=doctors, positions=[position])
+
+    solo_scheduler, solo_solver = _build_and_solve(
+        solo_dept,
+        constraint_names=[
+            "_add_hard_constraint_doctors_per_shift",
+            "_add_hard_constraint_trainee_supervision",
+        ],
+    )
+    trainee_duties = sum(
+        solo_solver.Value(var)
+        for var in solo_scheduler._get_assignment_vars_for(doctor=trainee)
+    )
+    assert trainee_duties == 0, "Trainee must never work a 1-doctor shift alone"
+
 
 def test_hard_constraint_doctors_per_shift_multiple():
     """Tests with a shift that requires 2 doctors."""
@@ -185,6 +211,38 @@ def test_hard_constraint_doctors_per_shift_multiple():
             for var in scheduler._get_assignment_vars_for(day_index, position, shift)
         )
         assert assigned_count == 2, f"Day {day_index}: expected 2 doctors, got {assigned_count}"
+
+    paired_doctors = [
+        Doctor(name=f"Dr. T{i}", email=f"t{i}@test.com", is_trainee=True)
+        for i in range(4)
+    ] + [
+        Doctor(name=f"Dr. S{i}", email=f"s{i}@test.com", is_trainee=False)
+        for i in range(1)
+    ]
+    paired_shift = Shift(name="Night", doctors_per_shift=2)
+    paired_pos = Position(name="ER", shifts=[paired_shift])
+    paired_dept = Department(
+        name="Trainee Pair Check",
+        teamless_doctors=paired_doctors,
+        positions=[paired_pos],
+    )
+
+    paired_scheduler, paired_solver = _build_and_solve(
+        paired_dept,
+        constraint_names=[
+            "_add_hard_constraint_doctors_per_shift",
+            "_add_hard_constraint_trainee_supervision",
+        ],
+    )
+    total_trainee_assignments = 0
+    for day_index in range(len(paired_scheduler.dates)):
+        trainee_count = 0
+        for doc in paired_doctors[:4]:
+            var = paired_scheduler.shift_assignments[(day_index, paired_pos, paired_shift, doc)]
+            trainee_count += paired_solver.Value(var)
+        assert trainee_count <= 1, f"Day {day_index}: found {trainee_count} trainees paired together"
+        total_trainee_assignments += trainee_count
+    assert total_trainee_assignments > 0, "Expected at least one trainee to be scheduled when paired with a non-trainee"
 
 
 def test_hard_constraint_max_duties_per_doc_per_month():
@@ -820,3 +878,119 @@ def test_create_schedule_large_roster_stops_early_after_plateau():
 
     assert status in (cp_model.OPTIMAL, cp_model.FEASIBLE)
     assert elapsed < 40.0, f"Expected plateau stop well below 60s limit, took {elapsed:.2f}s"
+
+
+def test_trainee_supervision_pre_assigned_and_infeasible_cases():
+    """Verifies create_schedule enforces trainee supervision with pre-assignments and rejects trainee-only slots."""
+    shift_orofos = Shift(name="Night", doctors_per_shift=2, grants_day_off=False)
+    target_date = datetime.date(2026, 4, 1)
+    pre_trainee = Doctor(
+        name="Dr. PreTrainee",
+        email="pre_t@test.com",
+        is_trainee=True,
+        pre_assignments=[(target_date, shift_orofos)],
+    )
+    trainees = [
+        pre_trainee,
+        Doctor(name="Dr. Trainee2", email="t2@test.com", is_trainee=True),
+        Doctor(name="Dr. Trainee3", email="t3@test.com", is_trainee=True),
+    ]
+    non_trainees = [
+        Doctor(name=f"Dr. Senior{i}", email=f"s{i}@test.com")
+        for i in range(7)
+    ]
+    pos = Position(name="Orofos", shifts=[shift_orofos])
+    dept = Department(
+        name="Supervision Dept",
+        positions=[pos],
+        teamless_doctors=trainees + non_trainees,
+    )
+
+    scheduler = ShiftScheduler(department=dept, country_code="GR")
+    status = scheduler.create_schedule(month=4, year=2026)
+    assert status in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+
+    day0_docs = [
+        doc
+        for doc in trainees + non_trainees
+        if scheduler.solver.Value(scheduler.shift_assignments[(0, pos, shift_orofos, doc)]) == 1
+    ]
+    assert pre_trainee in day0_docs
+    assert any(not doc.is_trainee for doc in day0_docs), "Pre-assigned trainee must be paired with a non-trainee"
+
+    for day_index in range(len(scheduler.dates)):
+        trainees_on_day = sum(
+            scheduler.solver.Value(scheduler.shift_assignments[(day_index, pos, shift_orofos, doc)])
+            for doc in trainees
+        )
+        assert trainees_on_day <= 1
+
+    # Infeasible case 1: K=1 shift with only trainees eligible
+    solo_shift = Shift(name="ER", doctors_per_shift=1)
+    solo_pos = Position(name="ER", shifts=[solo_shift])
+    solo_dept = Department(
+        name="Solo Trainee Fail",
+        positions=[solo_pos],
+        teamless_doctors=[
+            Doctor(name="T1", email="t1@test.com", is_trainee=True),
+            Doctor(name="T2", email="t2@test.com", is_trainee=True),
+        ],
+    )
+    solo_sched = ShiftScheduler(department=solo_dept)
+    solo_sched._calculate_days_for_schedule(month=4, year=2026)
+    solo_sched._build_model()
+    solo_sched._add_hard_constraint_doctors_per_shift()
+    solo_sched._add_hard_constraint_trainee_supervision()
+    assert cp_model.CpSolver().solve(solo_sched.model) == cp_model.INFEASIBLE
+
+    # Infeasible case 2: two trainees pre-assigned to the same K=2 slot
+    pair_shift = Shift(name="Night", doctors_per_shift=2)
+    pair_pos = Position(name="Orofos", shifts=[pair_shift])
+    pair_dept = Department(
+        name="Double Trainee Preassign Fail",
+        positions=[pair_pos],
+        teamless_doctors=[
+            Doctor(name="T1", email="t1@test.com", is_trainee=True, pre_assignments=[(target_date, pair_shift)]),
+            Doctor(name="T2", email="t2@test.com", is_trainee=True, pre_assignments=[(target_date, pair_shift)]),
+            Doctor(name="S1", email="s1@test.com"),
+        ],
+    )
+    pair_sched = ShiftScheduler(department=pair_dept)
+    pair_sched._calculate_days_for_schedule(month=4, year=2026)
+    pair_sched._build_model()
+    pair_sched._add_hard_constraint_doctors_per_shift()
+    pair_sched._add_hard_constraint_trainee_supervision()
+    assert cp_model.CpSolver().solve(pair_sched.model) == cp_model.INFEASIBLE
+
+
+def test_log_capacity_warns_when_zero_non_trainees_available(caplog):
+    """Verifies _log_capacity logs a warning when a trainee-eligible position has no non-trainees on a duty date."""
+    shortfall_date = datetime.date(2026, 4, 5)
+    trainee = Doctor(name="T1", email="t1@test.com", is_trainee=True)
+    senior_a = Doctor(name="S1", email="s1@test.com", unavailability={shortfall_date})
+    senior_b = Doctor(name="S2", email="s2@test.com", unavailability={shortfall_date})
+    pos = Position(name="Orofos", shifts=[Shift(name="Night", doctors_per_shift=2)])
+    dept = Department(
+        name="Shortfall Dept",
+        positions=[pos],
+        teamless_doctors=[trainee, senior_a, senior_b],
+    )
+
+    scheduler = ShiftScheduler(department=dept)
+    scheduler._calculate_days_for_schedule(month=4, year=2026)
+    scheduler._build_model()
+
+    scheduler_logger = logging.getLogger("src.scheduler")
+    scheduler_logger.addHandler(caplog.handler)
+    try:
+        with caplog.at_level(logging.WARNING, logger="src.scheduler"):
+            scheduler._log_capacity()
+    finally:
+        scheduler_logger.removeHandler(caplog.handler)
+
+    assert any(
+        "Orofos" in record.message
+        and "2026-04-05" in record.message
+        and "non-trainee" in record.message.lower()
+        for record in caplog.records
+    )

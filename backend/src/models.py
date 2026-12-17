@@ -41,6 +41,7 @@ class Doctor:
     """ Represents a doctor working in the department. """
     name: str
     email: str
+    is_trainee: bool = False
     unavailability: set[datetime.date] = field(default_factory=set)
     pre_assignments: list[tuple[datetime.date, Shift]
                           ] = field(default_factory=list)
